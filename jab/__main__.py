@@ -1,44 +1,103 @@
-import os
 import argparse
 import json
 import math
-from getpass import getpass
+from pathlib import Path
 from .modules.naukri import NaukriBot
 from .modules.model import ChatbotBuild
+from .modules.browser_session import configure_browser, close_browser_session
+
+
+def resolve_profile(profile, require_trained=False):
+    data_dir = Path(__file__).resolve().parent / "data"
+    if profile:
+        return profile
+
+    profiles = sorted(
+        folder.name
+        for folder in data_dir.iterdir()
+        if folder.is_dir()
+        and (folder / "training_data.json").is_file()
+        and (folder / "model.keras").is_file()
+    )
+    if len(profiles) == 1:
+        return profiles[0]
+    if len(profiles) > 1:
+        print("Choose a saved chatbot profile:")
+        for index, name in enumerate(profiles, start=1):
+            print(f"{index}. {name}")
+        choice = input("Profile number: ").strip()
+        if choice.isdigit() and 1 <= int(choice) <= len(profiles):
+            return profiles[int(choice) - 1]
+        raise ValueError("Invalid chatbot profile selection.")
+    if require_trained:
+        raise ValueError("No trained chatbot profile found. Run `python -m jab --train` first.")
+    return "default"
+
+
+def apply_naukri(profile, number, filters):
+    bot = NaukriBot(profile, number)
+    if filters:
+        print("Choose your Naukri filters to apply::::")
+        search = input("Job search criteria or keyword to search for (required if applying filters): ")
+        experience = input("Years of experience (optional; decimals round up, leave blank if none): ")
+        location = input("Job location (optional, leave blank if none): ")
+        job_age = input("Age of job posting in days (default set to 3 days): ")
+        experience = math.ceil(float(experience)) if experience else None
+        job_age = int(job_age) if job_age else None
+        return bot.filter_apply(search, experience, location, job_age)
+
+    tab = input(f"Choose from these options to start: {bot.tabs} : ")
+    return bot.start_apply(tab)
+
 
 def main():
-    parser = argparse.ArgumentParser(description="Apply using NaukriBot")
+    parser = argparse.ArgumentParser(description="Apply using Naukri")
     parser.add_argument("--apply",action="store_true",help="To start applying")
     parser.add_argument("--train",action="store_true",help="To train the model")
-    parser.add_argument("--email",required=True,help="email address associated with naukri account")
+    parser.add_argument(
+        "--profile",
+        "--email",
+        dest="profile",
+        help="optional saved chatbot profile folder name; not used for browser login",
+    )
     parser.add_argument("--filters", action="store_true", help="boolean weather to apply filters or not")
+    parser.add_argument(
+        "--platform",
+        choices=["naukri"],
+        help="job platform to use (currently only Naukri)",
+    )
     args = parser.parse_args()
-    email = args.email
-    username = args.email
     if args.apply:
         filt = args.filters
         print("filters",filt)
-        password = getpass("Password: ")
+        browser_choice = input("Choose browser (e=Edge, c=Chrome): ").strip().lower()
+        if browser_choice not in ("e", "c"):
+            print("Invalid browser. Choose 'e' for Edge or 'c' for Chrome.")
+            return
+        configure_browser(browser_choice)
+
         number = int(input("Number of jobs to apply (default=10): ") or 10)
-        nb = NaukriBot(email,password,username,number)
-        if filt:
-            print("Choose your filters to apply::::")
-            search = input("Job search criteria or keyword to search for (required if applying filters): ")
-            experience = input("Years of experience (optional; decimals round up, leave blank if none): ")
-            location = input("Job location (optional, leave blank if none): ")
-            jobAge = input("Age of job posting in days (default set to 3 days): ")
-            experience = math.ceil(float(experience)) if experience else None
-            jobAge = int(jobAge) if jobAge else None
-            nb.filter_apply(search,experience,location,jobAge)
-        else:
-            tab = input(f"Choose from these options to start: {nb.tabs} : ")
-            nb.start_apply(tab)
+
+        try:
+            try:
+                username = resolve_profile(args.profile, require_trained=True)
+            except ValueError as exc:
+                print(exc)
+            else:
+                apply_naukri(username, number, filt)
+        finally:
+            close_browser_session()
     elif args.train:
-        chb = ChatbotBuild(email)
+        try:
+            username = resolve_profile(args.profile)
+        except ValueError as exc:
+            print(exc)
+            return
+        chb = ChatbotBuild(username)
         chb.train_model()
         training_data = chb.training_data
-        with open(f"./jab/data/{username}/training_data.json","w+") as f:
-            f.write(json.dumps(training_data,indent=4))
+        training_data_path = Path(__file__).resolve().parent / "data" / username / "training_data.json"
+        training_data_path.write_text(json.dumps(training_data,indent=4), encoding="utf-8")
     else:
         print("Use --apply to start applying or --train to train the model")
 

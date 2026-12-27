@@ -82,6 +82,11 @@ def training(data):
             "answer": data['Notice period']
         },
         {
+            "patterns": ["What is your last working day?", "When is your last working day?", "Please provide your last working day", "Last working day"],
+            "tag": "last_working_day",
+            "answer": data['Last working day']
+        },
+        {
             "patterns": ["How many years of experience do you have?","What is your current experience?", "How much experience do you have?", "Your total work experience?", "Current professional experience?"],
             "tag": "current_experience",
             "answer": data['Total experience']

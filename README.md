@@ -62,18 +62,29 @@ Make sure you are in the root directory of the project and the virtual environme
 
 To train the model run:
 ```bash
-python -m jab --email your-email@gmail.com --train
+python -m jab --train
 ```
-Replace your-email@gmail.com with your actual email, this email is used to identify your trained model and data when sending out job applications. The model will be trained and saved in the jab/data/your-email@gmail.com models directory.
+If there is exactly one existing trained profile, it is selected automatically;
+if there are multiple, choose one from the displayed list. If none exists yet,
+the model is saved under the default profile.
 
-You are all set and ready to send out your first application using jobautobot or jab. To send out a job application run:
+To apply on Naukri, run:
 ```bash
-python -m jab --email your-email@gmail.com --apply
+python -m jab --apply
 ```
+When applying, choose `e` for Edge or `c` for Chrome. The bot opens its own
+persistent browser profile and navigates to Naukri automatically;
+you can keep your regular browser windows open. Sign in to Naukri in the bot's
+browser the first time you use it. That profile is saved separately
+and reused on later runs. If Naukri asks you to sign in, do so in the browser
+and then return to the terminal.
+Naukri uses the saved chatbot profile to answer application questions.
 If you would like to apply filters to search for the jobs run:
 ```bash
-python -m jab --email your-email@gmail.com --apply --filters
+python -m jab --apply --filters
 ```
-follow along the prompts to put in your password and select the filters you would like to apply.
+Follow the prompts to select the browser and job filters.
 The experience filter accepts decimal years and rounds up to the next whole-year option (for example, `2.5` or `2.9` selects `3`).
+If Naukri cannot find its apply controls, it leaves the browser open for
+inspection until you press Enter in the terminal.
 
