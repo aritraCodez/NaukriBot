@@ -13,6 +13,13 @@ import tensorflow as tf
 from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 from nltk.stem import WordNetLemmatizer
 from .browser_session import connect_to_existing_browser
+from .learned_questions import (
+    load_learned_questions,
+    normalize_question,
+    save_learned_question,
+)
+
+APPLICATION_FLOW_TIMEOUT_MS = 15000
 
 class ChatbotModel():
     def __init__(self, user_data):
@@ -56,6 +63,8 @@ class ChatbotModel():
 
     def predict_class(self, sentence):
         p = self.bow(sentence, show_details=False)
+        if not np.any(p):
+            return []
         res = self.model.predict(np.array([p]))[0]
         ERROR_THRESHOLD = 0.25
         results = [[i, r] for i, r in enumerate(res) if r > ERROR_THRESHOLD]
@@ -75,22 +84,46 @@ class ChatbotModel():
         return res(result)
 
     def chatbot_response(self, msg):
-        try:
-            ints = self.predict_class(msg)
-            res = self.get_response(ints)
-        except:
-            res = 'A'
-        return res
+        intents = self.predict_class(msg)
+        if not intents:
+            return None
+        return self.get_response(intents)
 
 class ChatbotAgent:
     def __init__(self,page,username):
         global user
         user = username
+        self.username = username
         self.page = page
         with open(f"./naukri/data/{user}/training_data.json", 'r') as json_file:
             user_data = json.load(json_file)    
         self.model = ChatbotModel(user_data)
+        self.learned_questions = load_learned_questions(username)
         self.analyzer = SentimentIntensityAnalyzer()
+
+    def answer_question(self, question):
+        normalized = normalize_question(question)
+        for item in self.learned_questions:
+            if normalize_question(item["question"]) == normalized:
+                print("Using a saved answer for this Naukri question.")
+                return item["answer"]
+
+        answer = self.model.chatbot_response(question)
+        if answer is not None:
+            return answer
+
+        print(f"Unrecognized Naukri question: {question}")
+        answer = input(
+            "Enter your accurate answer (saved to this chatbot profile): "
+        ).strip()
+        if not answer:
+            return None
+
+        self.learned_questions = save_learned_question(
+            self.username, question, answer
+        )
+        print("Saved this question and answer for future applications.")
+        return answer
 
     def sentiment_score(self,text):
         score = self.analyzer.polarity_scores(text)
@@ -109,7 +142,10 @@ class ChatbotAgent:
 
     def classify_new_question(self):
         page=self.page
-        cbcn = page.wait_for_selector(".chatbot_MessageContainer",timeout = 3000)
+        cbcn = page.wait_for_selector(
+            ".chatbot_MessageContainer",
+            timeout=APPLICATION_FLOW_TIMEOUT_MS,
+        )
         time.sleep(2)
         try:
             while cbcn:
@@ -118,7 +154,13 @@ class ChatbotAgent:
                 
                 print("New question appeared:", question_element.inner_text())
                 question = question_element.inner_text()
-                answer = self.model.chatbot_response(question)
+                answer = self.answer_question(question)
+                if answer is None:
+                    print(
+                        "No answer entered. The application flow is stopping "
+                        "without sending this question."
+                    )
+                    return {"status": "unanswered"}
                 print('answer',answer)
 
                 checkboxes = cbcn.query_selector_all('input[type="checkbox"]')
@@ -134,9 +176,34 @@ class ChatbotAgent:
                 elif radio_buttons or checkboxes:
                     _buttons = radio_buttons or checkboxes
                     print("The new question requires a radio button selection.")
-                    options = [el.evaluate('el => el.id') for el in _buttons]
-                    print("Options:", options)
-                    finnas = self.match_by_sentiment(answer,options)[0]
+                    options = []
+                    for button in _buttons:
+                        option_id = button.get_attribute("id")
+                        if not option_id:
+                            continue
+                        label = page.locator(f'label[for="{option_id}"]')
+                        option_text = (
+                            label.inner_text().strip()
+                            if label.count()
+                            else option_id
+                        )
+                        options.append((option_text, option_id))
+                    if not options:
+                        raise ValueError("Naukri question options had no selectable IDs.")
+                    print("Options:", [text for text, _ in options])
+                    matched = next(
+                        (
+                            text
+                            for text, _ in options
+                            if normalize_question(text) == normalize_question(answer)
+                        ),
+                        None,
+                    )
+                    if matched is None:
+                        matched = self.match_by_sentiment(
+                            answer, [text for text, _ in options]
+                        )[0]
+                    finnas = next(option_id for text, option_id in options if text == matched)
                     print('FINALANSWER',finnas)
                     label_ = page.locator(f'label[for="{finnas}"]')
                     label_.click(force=True)
@@ -146,7 +213,16 @@ class ChatbotAgent:
                 elif suggs:
                     print("found suggs")
                     options = [el.evaluate('el => el.innerText') for el in suggs]
-                    finnas = self.match_by_sentiment(answer,options)[0]
+                    finnas = next(
+                        (
+                            option
+                            for option in options
+                            if normalize_question(option) == normalize_question(answer)
+                        ),
+                        None,
+                    )
+                    if finnas is None:
+                        finnas = self.match_by_sentiment(answer,options)[0]
                     print(finnas)
                     page.click(f'text="{finnas}"')
                 elif dob:
@@ -243,6 +319,19 @@ class NaukriBot:
             name=re.compile(r"^Select .+ for apply$", re.IGNORECASE),
         )
         checkbox_count = checkboxes.count()
+        if checkbox_count == 0:
+            checkboxes = self.page.locator(
+                'input[type="checkbox"][id^="jobTupleCheck-"], '
+                'input[type="checkbox"].tuple-check-input'
+            )
+            try:
+                checkboxes.first.wait_for(
+                    state="attached",
+                    timeout=APPLICATION_FLOW_TIMEOUT_MS,
+                )
+            except PlaywrightTimeoutError:
+                pass
+            checkbox_count = checkboxes.count()
         print(f"Found {checkbox_count} Naukri job checkboxes.")
         if checkbox_count == 0:
             return {"status": "finished", "found": 0, "clicked": 0}
@@ -272,7 +361,7 @@ class NaukriBot:
         try:
             expect(
                 self.page.locator(".chatbot_MessageContainer")
-            ).to_be_visible(timeout=3000)
+            ).to_be_visible(timeout=APPLICATION_FLOW_TIMEOUT_MS)
         except PlaywrightTimeoutError:
             try:
                 expect(self.page).to_have_url(self.pattern)
@@ -415,7 +504,16 @@ class NaukriBot:
                 self.applied_count += cbapl["clicked"]
                 self.bot_actions()
             elif cbapl["status"] == 'underway':
-                self.cba.classify_new_question()
+                question_result = self.cba.classify_new_question()
+                if (
+                    question_result
+                    and question_result.get("status") == "unanswered"
+                ):
+                    self._pause_for_review()
+                    return {
+                        "response": "unanswered application question",
+                        "applied": self.applied_count,
+                    }
                 try:
                     expect(self.page).to_have_url(self.pattern)
                     self.applied_count += cbapl["clicked"]
