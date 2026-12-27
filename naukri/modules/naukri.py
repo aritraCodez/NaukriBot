@@ -10,7 +10,6 @@ from playwright.sync_api import (
     expect,
 )
 import tensorflow as tf
-from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 from nltk.stem import WordNetLemmatizer
 from .browser_session import connect_to_existing_browser
 from .learned_questions import (
@@ -20,6 +19,30 @@ from .learned_questions import (
 )
 
 APPLICATION_FLOW_TIMEOUT_MS = 15000
+MIN_INTENT_CONFIDENCE = 0.75
+APPLICATION_SUCCESS_PATTERN = re.compile(
+    r"https://.*/myapply/(?:saveApply\?strJobsarr=|historypage(?:[?#]|$))",
+    re.IGNORECASE,
+)
+
+
+def _matching_option(answer, options):
+    normalized_answer = normalize_question(answer)
+    for option in options:
+        normalized_option = normalize_question(option)
+        if (
+            normalized_answer == normalized_option
+            or (
+                normalized_answer == "skip"
+                and normalized_option.startswith("skip ")
+            )
+            or (
+                normalized_option == "skip"
+                and normalized_answer.startswith("skip ")
+            )
+        ):
+            return option
+    return None
 
 class ChatbotModel():
     def __init__(self, user_data):
@@ -85,7 +108,10 @@ class ChatbotModel():
 
     def chatbot_response(self, msg):
         intents = self.predict_class(msg)
-        if not intents:
+        if (
+            not intents
+            or float(intents[0]["probability"]) < MIN_INTENT_CONFIDENCE
+        ):
             return None
         return self.get_response(intents)
 
@@ -99,46 +125,74 @@ class ChatbotAgent:
             user_data = json.load(json_file)    
         self.model = ChatbotModel(user_data)
         self.learned_questions = load_learned_questions(username)
-        self.analyzer = SentimentIntensityAnalyzer()
 
-    def answer_question(self, question):
+    @staticmethod
+    def _is_skill_experience_question(question):
+        mentions_experience = re.search(
+            r"\b(?:experience|years?|working)\b",
+            question,
+            re.IGNORECASE,
+        )
+        mentions_skill = re.search(
+            r"\b(?:in|with|on)\b",
+            question,
+            re.IGNORECASE,
+        )
+        return bool(mentions_experience and mentions_skill)
+
+    def _configured_skill_experience_answer(self, question):
+        normalized = normalize_question(question)
+        for intent in getattr(self.model, "user_data", []):
+            if not str(intent.get("tag", "")).endswith("_exp"):
+                continue
+            if any(
+                normalize_question(pattern) == normalized
+                for pattern in intent.get("patterns", [])
+            ):
+                return intent.get("answer")
+        return None
+
+    def _prompt_and_save_answer(self, question, options=None):
+        if options:
+            print("Available answers:", ", ".join(options))
+        print(f"Unrecognized or unverified Naukri question: {question}")
+        while True:
+            answer = input(
+                "Enter your accurate answer (saved to this chatbot profile): "
+            ).strip()
+            if not answer:
+                return None
+            if options and _matching_option(answer, options) is None:
+                print("Please enter one of the available answers.")
+                continue
+            self.learned_questions = save_learned_question(
+                self.username, question, answer
+            )
+            print("Saved this question and answer for future applications.")
+            return answer
+
+    def answer_question(self, question, options=None):
         normalized = normalize_question(question)
         for item in self.learned_questions:
             if normalize_question(item["question"]) == normalized:
-                print("Using a saved answer for this Naukri question.")
-                return item["answer"]
+                if not options or _matching_option(item["answer"], options):
+                    print("Using a saved answer for this Naukri question.")
+                    return item["answer"]
+
+        if self._is_skill_experience_question(question):
+            answer = self._configured_skill_experience_answer(question)
+            if answer is not None and (
+                not options or _matching_option(answer, options)
+            ):
+                return answer
+            return self._prompt_and_save_answer(question, options)
 
         answer = self.model.chatbot_response(question)
-        if answer is not None:
+        if answer is not None and (
+            not options or _matching_option(answer, options)
+        ):
             return answer
-
-        print(f"Unrecognized Naukri question: {question}")
-        answer = input(
-            "Enter your accurate answer (saved to this chatbot profile): "
-        ).strip()
-        if not answer:
-            return None
-
-        self.learned_questions = save_learned_question(
-            self.username, question, answer
-        )
-        print("Saved this question and answer for future applications.")
-        return answer
-
-    def sentiment_score(self,text):
-        score = self.analyzer.polarity_scores(text)
-        return score['compound'] 
-    
-    def match_by_sentiment(self,target, strings):
-        target_sentiment = self.sentiment_score(target)
-        sentiment_diffs = []
-        for string in strings:
-            string_sentiment = self.sentiment_score(string)
-            diff = abs(target_sentiment - string_sentiment)
-            sentiment_diffs.append((string, diff))
-        
-        best_match = min(sentiment_diffs, key=lambda x: x[1])
-        return best_match[0], best_match[1]
+        return self._prompt_and_save_answer(question, options)
 
     def classify_new_question(self):
         page=self.page
@@ -149,34 +203,23 @@ class ChatbotAgent:
         time.sleep(2)
         try:
             while cbcn:
+                if APPLICATION_SUCCESS_PATTERN.search(page.url):
+                    return {"status": "completed"}
                 question_element = page.locator(".botMsg").last
                 self.page.wait_for_timeout(1000)
                 
-                print("New question appeared:", question_element.inner_text())
-                question = question_element.inner_text()
-                answer = self.answer_question(question)
-                if answer is None:
-                    print(
-                        "No answer entered. The application flow is stopping "
-                        "without sending this question."
-                    )
-                    return {"status": "unanswered"}
-                print('answer',answer)
-
+                question = question_element.inner_text().strip()
+                print("New question appeared:", question)
                 checkboxes = cbcn.query_selector_all('input[type="checkbox"]')
                 radio_buttons = cbcn.query_selector_all('input[type="radio"]')
                 text_input = page.locator('.chatbot_MessageContainer .textArea')
                 chip = page.query_selector('.chatbot_MessageContainer .chipsContainer .chatbot_Chip')
                 suggs = cbcn.query_selector_all('.ssc__heading')
                 dob = cbcn.query_selector(".dob__container")
-                if chip:
-                    print("skipping")
-                    chip.click()
-                    continue
-                elif radio_buttons or checkboxes:
+                option_pairs = []
+                suggestion_options = []
+                if radio_buttons or checkboxes:
                     _buttons = radio_buttons or checkboxes
-                    print("The new question requires a radio button selection.")
-                    options = []
                     for button in _buttons:
                         option_id = button.get_attribute("id")
                         if not option_id:
@@ -187,24 +230,42 @@ class ChatbotAgent:
                             if label.count()
                             else option_id
                         )
-                        options.append((option_text, option_id))
-                    if not options:
+                        option_pairs.append((option_text, option_id))
+                    if not option_pairs:
                         raise ValueError("Naukri question options had no selectable IDs.")
-                    print("Options:", [text for text, _ in options])
-                    matched = next(
-                        (
-                            text
-                            for text, _ in options
-                            if normalize_question(text) == normalize_question(answer)
-                        ),
-                        None,
+                elif suggs:
+                    suggestion_options = [
+                        el.evaluate('el => el.innerText').strip()
+                        for el in suggs
+                    ]
+                choices = [text for text, _ in option_pairs] or suggestion_options
+                if not choices and chip and not text_input.is_visible() and not dob:
+                    choices = [chip.inner_text().strip()]
+
+                answer = self.answer_question(question, choices or None)
+                if answer is None:
+                    print(
+                        "No answer entered. The application flow is stopping "
+                        "without sending this question."
+                    )
+                    return {"status": "unanswered"}
+                print("answer", answer)
+
+                if radio_buttons or checkboxes:
+                    matched = _matching_option(
+                        answer,
+                        [text for text, _ in option_pairs],
                     )
                     if matched is None:
-                        matched = self.match_by_sentiment(
-                            answer, [text for text, _ in options]
-                        )[0]
-                    finnas = next(option_id for text, option_id in options if text == matched)
-                    print('FINALANSWER',finnas)
+                        return {
+                            "status": "error",
+                            "error": "The answer did not match a Naukri option.",
+                        }
+                    finnas = next(
+                        option_id
+                        for text, option_id in option_pairs
+                        if text == matched
+                    )
                     label_ = page.locator(f'label[for="{finnas}"]')
                     label_.click(force=True)
                 elif text_input.is_visible():
@@ -212,38 +273,58 @@ class ChatbotAgent:
                     text_input.type(answer,delay=100)
                 elif suggs:
                     print("found suggs")
-                    options = [el.evaluate('el => el.innerText') for el in suggs]
-                    finnas = next(
-                        (
-                            option
-                            for option in options
-                            if normalize_question(option) == normalize_question(answer)
-                        ),
-                        None,
-                    )
+                    finnas = _matching_option(answer, suggestion_options)
                     if finnas is None:
-                        finnas = self.match_by_sentiment(answer,options)[0]
+                        return {
+                            "status": "error",
+                            "error": "The answer did not match a Naukri suggestion.",
+                        }
                     print(finnas)
                     page.click(f'text="{finnas}"')
                 elif dob:
-                    dob = answer.strip().split("/")
-                    page.locator("input[name='day']").type(dob[0],delay=100)
-                    page.locator("input[name='month']").type(dob[1],delay=100)
-                    page.locator("input[name='year']").type(dob[2],delay=100)
-
+                    date_parts = answer.strip().split("/")
+                    if len(date_parts) != 3:
+                        return {
+                            "status": "error",
+                            "error": "The date answer must use DD/MM/YYYY.",
+                        }
+                    page.locator("input[name='day']").type(date_parts[0],delay=100)
+                    page.locator("input[name='month']").type(date_parts[1],delay=100)
+                    page.locator("input[name='year']").type(date_parts[2],delay=100)
+                elif chip:
+                    if not _matching_option(answer, [chip.inner_text().strip()]):
+                        return {
+                            "status": "error",
+                            "error": "The answer did not match the Naukri chat option.",
+                        }
+                    chip.click()
+                    continue
                 else:
-                    return 
+                    return {
+                        "status": "error",
+                        "error": "Naukri displayed an unsupported question control.",
+                    }
                 send = page.locator('.sendMsg')
                 try:
-                    expect(send).to_be_enabled()
+                    expect(send).to_be_enabled(timeout=3000)
                     time.sleep(0.5)
                     send.click(timeout=3000)
-                except:
-                    return
+                except PlaywrightError as exc:
+                    return {
+                        "status": "error",
+                        "error": f"Could not submit the Naukri answer: {exc}",
+                    }
                 time.sleep(1)
+        except PlaywrightTimeoutError as exc:
+            if APPLICATION_SUCCESS_PATTERN.search(page.url):
+                return {"status": "completed"}
+            return {
+                "status": "error",
+                "error": f"Timed out while processing a Naukri question: {exc}",
+            }
         except Exception as e:
             print(e)
-            return {"response":'error occured on classify_new_question',"error":str(e)}
+            return {"status": "error", "error": str(e)}
 
 class NaukriBot:
     def __init__(self, username, number=10):
@@ -257,7 +338,7 @@ class NaukriBot:
         self.applied_count = 0
         self.page_no = 1
         self.tabs = ["profile","apply","preference","similar_jobs"]
-        self.pattern = re.compile(r'https://.*/myapply/saveApply\?strJobsarr=')
+        self.pattern = APPLICATION_SUCCESS_PATTERN
 
     def init_browser(self):
         (
@@ -512,6 +593,20 @@ class NaukriBot:
                     self._pause_for_review()
                     return {
                         "response": "unanswered application question",
+                        "applied": self.applied_count,
+                    }
+                if (
+                    question_result
+                    and question_result.get("status") == "error"
+                ):
+                    print(
+                        "Naukri question handling stopped: "
+                        f"{question_result['error']}"
+                    )
+                    self._pause_for_review()
+                    return {
+                        "response": "application question handling failed",
+                        "error": question_result["error"],
                         "applied": self.applied_count,
                     }
                 try:
