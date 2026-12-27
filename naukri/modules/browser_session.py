@@ -16,7 +16,7 @@ def configure_browser(choice):
 
 
 def connect_to_existing_browser(domain, start_url):
-    """Open a platform in the persistent AutoBot browser profile."""
+    """Open a platform in the persistent NaukriBot browser profile."""
     global _session
 
     if _session is None:
@@ -50,7 +50,7 @@ def connect_to_existing_browser(domain, start_url):
         print(f"Using {browser_label} tab: {page.url}")
     except PlaywrightError as exc:
         raise RuntimeError(
-            f"Could not open {start_url} in the AutoBot {browser_label} profile: {exc}"
+            f"Could not open {start_url} in the NaukriBot {browser_label} profile: {exc}"
         ) from exc
 
     return None, context.browser, context, page, False

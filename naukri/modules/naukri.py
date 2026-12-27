@@ -35,7 +35,7 @@ class ChatbotModel():
         self.classes = sorted(set(self.classes))
     
     def load_model(self):
-        model_path = f"./jab/data/{user}/model.keras"
+        model_path = f"./naukri/data/{user}/model.keras"
         self.model = tf.keras.models.load_model(model_path)
 
     def clean_up_sentence(self, sentence):
@@ -87,7 +87,7 @@ class ChatbotAgent:
         global user
         user = username
         self.page = page
-        with open(f"./jab/data/{user}/training_data.json", 'r') as json_file:
+        with open(f"./naukri/data/{user}/training_data.json", 'r') as json_file:
             user_data = json.load(json_file)    
         self.model = ChatbotModel(user_data)
         self.analyzer = SentimentIntensityAnalyzer()
