@@ -2,13 +2,17 @@ import time
 import re
 import numpy as np
 import nltk 
-import time
 import json
 from urllib.parse import urlparse, urlunparse
-from playwright.sync_api import sync_playwright, expect, TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import (
+    Error as PlaywrightError,
+    TimeoutError as PlaywrightTimeoutError,
+    expect,
+)
 import tensorflow as tf
 from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 from nltk.stem import WordNetLemmatizer
+from .browser_session import connect_to_existing_browser
 
 class ChatbotModel():
     def __init__(self, user_data):
@@ -166,10 +170,12 @@ class ChatbotAgent:
             return {"response":'error occured on classify_new_question',"error":str(e)}
 
 class NaukriBot:
-    def __init__(self, usreml, usrpas,username,number=10):
+    def __init__(self, username, number=10):
+        self.playwright = None
         self.browser = None
+        self.context = None
         self.page = None
-        self.usr = [usreml, usrpas]
+        self.owns_context = False
         self.username = username
         self.applno = number
         self.applied_count = 0
@@ -178,63 +184,116 @@ class NaukriBot:
         self.pattern = re.compile(r'https://.*/myapply/saveApply\?strJobsarr=')
 
     def init_browser(self):
-        playwright = sync_playwright().start()
-        args = ["--disable-blink-features=AutomationControlled"]
-        self.browser =  playwright.chromium.launch(headless=False,args=args)
-        self.page = self.browser.new_page()
+        (
+            self.playwright,
+            self.browser,
+            self.context,
+            self.page,
+            self.owns_context,
+        ) = connect_to_existing_browser("naukri.com", "https://www.naukri.com")
         self.cba = ChatbotAgent(self.page,self.username)
 
     def login(self):
         try:
-            self.page.goto("http://www.naukri.com",timeout=40000)            
-            self.page.click('//*[@id="login_Layer"]')
-            self.page.type('input[type="text"]', self.usr[0],delay=100)
-            self.page.type('input[type="password"]', self.usr[1],delay=100)
-            self.page.click('button[type="submit"]')
-            try:
-                self.page.wait_for_url(
-                    "**/mnjuser/homepage**",
-                    wait_until="domcontentloaded",
-                    timeout=40000,
-                )
-            except PlaywrightTimeoutError:
-                current_page = urlparse(self.page.url)
-                print(
-                    "Login was not confirmed after 40 seconds. "
-                    f"Current page: {current_page.netloc}{current_page.path}. "
-                    "Check your credentials or complete any OTP/CAPTCHA in Chromium."
-                )
-                return False
-            print("Login successful.")
-            return True
-        except Exception as e:
-            print(f"Error during login: {e}")
+            if "naukri." not in self.page.url:
+                self.page.goto("https://www.naukri.com", timeout=40000)
+                self.page.wait_for_load_state("domcontentloaded")
+
+            menu = self.page.locator(".nI-gNb-menuItems__anchorDropdown")
+            if menu.count() and menu.first.is_visible():
+                print("Using the existing Naukri login session.")
+                return True
+
+            login_button = self.page.locator("#login_Layer")
+            if login_button.count() and login_button.first.is_visible():
+                login_button.first.click()
+            elif "/mnjuser/" in self.page.url:
+                # The current signed-in Naukri layout no longer always exposes
+                # the legacy profile dropdown used by older versions of the site.
+                print("Using the existing Naukri login session.")
+                return True
+            print(
+                "Naukri is not signed in. Sign in manually in the browser tab, "
+                "then return here."
+            )
+            input("Press Enter after signing in to Naukri: ")
+            if menu.count() and menu.first.is_visible():
+                return True
+            print("Naukri sign-in is still required.")
             return False
+        except PlaywrightError as e:
+            print(f"Error checking the Naukri login session: {e}")
+            return False
+
+
+    def _init_and_login(self):
+        try:
+            self.init_browser()
+        except RuntimeError as exc:
+            print(exc)
+            return "browser session unavailable"
+        if self.login():
+            return None
+        self.close()
+        return "login failed"
         
     def checkbox_apply(self):
+        checkboxes = self.page.get_by_role(
+            "checkbox",
+            name=re.compile(r"^Select .+ for apply$", re.IGNORECASE),
+        )
+        checkbox_count = checkboxes.count()
+        print(f"Found {checkbox_count} Naukri job checkboxes.")
+        if checkbox_count == 0:
+            return {"status": "finished", "found": 0, "clicked": 0}
+
+        selected_count = min(checkbox_count, 5)
+        for index in range(selected_count):
+            checkbox = checkboxes.nth(index)
+            if not checkbox.is_checked():
+                checkbox.locator("xpath=..").click()
+
+        apply_button = self.page.get_by_role(
+            "button",
+            name=re.compile(r"^Apply(?:\s+\d+\s+Jobs?)?$", re.IGNORECASE),
+        )
+        if not apply_button.count():
+            return {
+                "status": "failed",
+                "error": "Naukri Apply button was not found after selecting jobs.",
+            }
+        if not apply_button.first.is_enabled():
+            return {
+                "status": "failed",
+                "error": "Naukri Apply button remained disabled after selecting jobs.",
+            }
+        apply_button.first.click()
+
         try:
-            checkboxes = self.page.locator('.naukicon-ot-checkbox').element_handles()
-            print(f"Found {len(checkboxes)} checkboxes.")
-            if not len(checkboxes)==0:          
-                lcbxs = 0
-                for checkbox in checkboxes[:5]:
-                    checkbox.click()
-                    lcbxs += 1                
-                apply_button = self.page.locator('.multi-apply-button')
-                apply_button.click()
-                try:
-                    expect(self.page.locator(".chatbot_MessageContainer")).to_be_visible(timeout=3000)
-                except:
-                    try:
-                        expect(self.page).to_have_url(self.pattern)
-                        return {"status":"done","clicked":lcbxs}
-                    except:
-                        raise
-                return {"status":"underway","found":len(checkboxes),"clicked":lcbxs}
-            else:
-                return {"status":"finished","found":len(checkboxes),"clicked":0}
-        except Exception:
-            return {"status":"failed"}
+            expect(
+                self.page.locator(".chatbot_MessageContainer")
+            ).to_be_visible(timeout=3000)
+        except PlaywrightTimeoutError:
+            try:
+                expect(self.page).to_have_url(self.pattern)
+            except PlaywrightTimeoutError:
+                return {
+                    "status": "failed",
+                    "error": "Naukri did not start an application flow after Apply was clicked.",
+                }
+            return {"status": "done", "clicked": selected_count}
+
+        return {
+            "status": "underway",
+            "found": checkbox_count,
+            "clicked": selected_count,
+        }
+
+    def _pause_for_review(self):
+        input(
+            "Naukri automation stopped. The browser will stay open for review; "
+            "press Enter to close it: "
+        )
         
     def apply_(self):
         self.page.wait_for_load_state('networkidle')
@@ -287,14 +346,17 @@ class NaukriBot:
         self.experience = e
         self.location = l
         self.jobage = ja
-        self.init_browser()
-        self.login()
-        time.sleep(1)
-        self.filter_()
-        self.base_page_url = self.page.url
-        self.apply_()
-        self.page.close()
-        return {"response":"applied successfully","applied":self.applied_count}
+        status = self._init_and_login()
+        if status:
+            return {"response":status,"applied":0}
+        try:
+            time.sleep(1)
+            self.filter_()
+            self.base_page_url = self.page.url
+            self.apply_()
+            return {"response":"applied successfully","applied":self.applied_count}
+        finally:
+            self.close()
 
     def filter_(self):
         serch = self.page.locator(".nI-gNb-sb__icon-wrapper")
@@ -315,17 +377,27 @@ class NaukriBot:
     def start_apply(self,tab):
         self.tabIndex = 0
         self.tab = tab
-        self.init_browser()
-        if self.login():
-            botactions = self.bot_actions()
-            return botactions
+        status = self._init_and_login()
+        if status:
+            return {"response":status,"applied":0}
+        try:
+            return self.bot_actions()
+        finally:
+            self.close()
         
     def bot_actions(self):
         try:
             time.sleep(2)
-            self.page.click('.nI-gNb-menuItems__anchorDropdown')
-            if not self.tab=="profile":
-                self.page.click(f"#{self.tab}")
+            if self.tab == "apply":
+                print("Opening Naukri recommended jobs.")
+                self.page.goto(
+                    "https://www.naukri.com/mnjuser/recommendedjobs",
+                    timeout=40000,
+                )
+            else:
+                self.page.click('.nI-gNb-menuItems__anchorDropdown')
+                if self.tab != "profile":
+                    self.page.click(f"#{self.tab}")
             self.page.wait_for_load_state("domcontentloaded")
             if self.applied_count >= self.applno:
                 print(f"applied {self.applied_count} jobs")
@@ -333,9 +405,12 @@ class NaukriBot:
             else:
                 cbapl = self.checkbox_apply()
             if cbapl["status"] == 'failed':
-                print(f"finished daily quota with {self.applied_count} jobs")
-                self.close()
-                return {"response":"quota finished","applied":self.applied_count}
+                print(
+                    f"{cbapl['error']} Page: {self.page.url}. "
+                    "No more jobs were submitted."
+                )
+                self._pause_for_review()
+                return {"response":"apply controls unavailable","applied":self.applied_count}
             elif cbapl["status"] == 'done':
                 self.applied_count += cbapl["clicked"]
                 self.bot_actions()
@@ -350,12 +425,32 @@ class NaukriBot:
                     self.close()
                     return {"response":"error on botactions","error":str(e)}
             elif cbapl['status']=="finished":
-                self.tabIndex += 1
-                self.tab = self.tabs[self.tabIndex]
-                self.bot_actions()
+                print(
+                    "No Naukri bulk-apply checkboxes were found on "
+                    f"{self.page.url}. No jobs were submitted."
+                )
+                self._pause_for_review()
+                return {"response":"no apply checkboxes found","applied":self.applied_count}
         except Exception as e:
             self.close()
             print(f"applied {self.applied_count} jobs but an error occured :===>{str(e)}")
+            self._pause_for_review()
+            return {
+                "response": "error on botactions",
+                "error": str(e),
+                "applied": self.applied_count,
+            }
         
     def close(self):
-        self.browser.close()
+        if self.owns_context:
+            try:
+                if self.context:
+                    self.context.close()
+            finally:
+                if self.playwright:
+                    self.playwright.stop()
+        self.playwright = None
+        self.browser = None
+        self.context = None
+        self.page = None
+        self.owns_context = False
