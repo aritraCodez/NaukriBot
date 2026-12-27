@@ -30,7 +30,9 @@ def resolve_profile(profile, require_trained=False):
             return profiles[int(choice) - 1]
         raise ValueError("Invalid chatbot profile selection.")
     if require_trained:
-        raise ValueError("No trained chatbot profile found. Run `python -m jab --train` first.")
+        raise ValueError(
+            "No trained chatbot profile found. Run `python -m naukri --train` first."
+        )
     return "default"
 
 

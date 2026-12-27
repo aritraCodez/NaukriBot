@@ -7,7 +7,7 @@ import nltk
 from nltk.stem import WordNetLemmatizer
 
 
-with open("./jab/data/user_data.json","r") as file:
+with open("./naukri/data/user_data.json","r") as file:
     user_data = json.load(file)
 def training(data):
     def skills(skill,exp):
@@ -203,7 +203,7 @@ class ChatbotBuild:
 
     def train_model(self):
         self.model.fit(np.array(self.train_x), np.array(self.train_y), epochs=100, batch_size=5, verbose=1)
-        if not os.path.exists(f"./jab/data/{self.username}"):
-            os.mkdir(f"./jab/data/{self.username}")
-        self.model.save(f'./jab/data/{self.username}/model.keras')
+        if not os.path.exists(f"./naukri/data/{self.username}"):
+            os.mkdir(f"./naukri/data/{self.username}")
+        self.model.save(f'./naukri/data/{self.username}/model.keras')
         print("model built and saved!")
