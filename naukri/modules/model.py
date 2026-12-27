@@ -5,6 +5,7 @@ import numpy as np
 import tensorflow as tf
 import nltk
 from nltk.stem import WordNetLemmatizer
+from .learned_questions import load_learned_questions
 
 
 with open("./naukri/data/user_data.json","r") as file:
@@ -151,6 +152,14 @@ class ChatbotBuild:
         self.documents = []
         self.model = None
         self.training_data = training(self.user_data)
+        for index, item in enumerate(load_learned_questions(username)):
+            self.training_data.append(
+                {
+                    "patterns": [item["question"]],
+                    "tag": f"learned_question_{index}",
+                    "answer": item["answer"],
+                }
+            )
         self.load_data()
         self.preprocess_data()
         self.build_model()

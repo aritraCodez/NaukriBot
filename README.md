@@ -79,6 +79,10 @@ browser the first time you use it. That profile is saved separately
 and reused on later runs. If Naukri asks you to sign in, do so in the browser
 and then return to the terminal.
 Naukri uses the saved chatbot profile to answer application questions.
+If the model cannot recognize a question, the bot asks for your answer in the
+terminal and saves the question/answer to the active profile for reuse. Leave
+the answer blank to stop that application flow without sending a response.
+Saved answers are included the next time you run `python -m naukri --train`.
 If you would like to apply filters to search for the jobs run:
 ```bash
 python -m naukri --apply --filters
