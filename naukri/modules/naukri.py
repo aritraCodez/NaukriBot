@@ -20,6 +20,17 @@ from .learned_questions import (
 )
 
 APPLICATION_FLOW_TIMEOUT_MS = 15000
+RECOMMENDED_JOBS_URL = "https://www.naukri.com/mnjuser/recommendedjobs"
+TAB_SELECTORS = {
+    "profile": ("#profile", re.compile(r"^Profile\b", re.IGNORECASE)),
+    "apply": ("#apply", re.compile(r"^Applies\b", re.IGNORECASE)),
+    "handpicked": (
+        "#RecoCID_recommended",
+        re.compile(r"^Handpicked for you\b", re.IGNORECASE),
+    ),
+    "preference": ("#preference", re.compile(r"^Preferences\b", re.IGNORECASE)),
+    "similar_jobs": ("#similar_jobs", re.compile(r"^Similar\b", re.IGNORECASE)),
+}
 
 class ChatbotModel():
     def __init__(self, user_data):
@@ -256,7 +267,7 @@ class NaukriBot:
         self.applno = number
         self.applied_count = 0
         self.page_no = 1
-        self.tabs = ["profile","apply","preference","similar_jobs"]
+        self.tabs = ["profile", "apply", "handpicked", "preference", "similar_jobs"]
         self.pattern = re.compile(r'https://.*/myapply/saveApply\?strJobsarr=')
 
     def init_browser(self):
@@ -474,19 +485,57 @@ class NaukriBot:
         finally:
             self.close()
         
+    def _open_recommended_tab(self):
+        if "/mnjuser/recommendedjobs" not in self.page.url:
+            print(f"Opening Naukri recommended jobs ({self.tab}).")
+            self.page.goto(RECOMMENDED_JOBS_URL, timeout=40000)
+            self.page.wait_for_load_state("domcontentloaded")
+
+        selector, tab_pattern = TAB_SELECTORS.get(
+            self.tab, (f"#{self.tab}", None)
+        )
+        tab_locator = self.page.locator(selector)
+        try:
+            tab_locator.first.wait_for(
+                state="visible", timeout=APPLICATION_FLOW_TIMEOUT_MS
+            )
+        except PlaywrightTimeoutError:
+            if tab_pattern is not None:
+                tab_locator = self.page.get_by_role("tab", name=tab_pattern)
+
+        if not tab_locator.count():
+            dropdown = self.page.locator(".nI-gNb-menuItems__anchorDropdown")
+            if dropdown.count() and dropdown.first.is_visible():
+                dropdown.first.click()
+                tab_locator = self.page.locator(selector)
+
+        if not tab_locator.count():
+            raise ValueError(
+                f"Naukri tab '{self.tab}' was not found on {self.page.url}."
+            )
+
+        tab_locator.first.wait_for(
+            state="visible", timeout=APPLICATION_FLOW_TIMEOUT_MS
+        )
+        tab_button = tab_locator.first.locator('button[role="tab"]')
+        target = tab_button.first if tab_button.count() else tab_locator.first
+        if target.get_attribute("aria-selected") != "true":
+            target.click()
+            if target.get_attribute("role") == "tab":
+                try:
+                    expect(target).to_have_attribute(
+                        "aria-selected",
+                        "true",
+                        timeout=APPLICATION_FLOW_TIMEOUT_MS,
+                    )
+                except AssertionError:
+                    pass
+            self.page.wait_for_timeout(1000)
+
     def bot_actions(self):
         try:
             time.sleep(2)
-            if self.tab == "apply":
-                print("Opening Naukri recommended jobs.")
-                self.page.goto(
-                    "https://www.naukri.com/mnjuser/recommendedjobs",
-                    timeout=40000,
-                )
-            else:
-                self.page.click('.nI-gNb-menuItems__anchorDropdown')
-                if self.tab != "profile":
-                    self.page.click(f"#{self.tab}")
+            self._open_recommended_tab()
             self.page.wait_for_load_state("domcontentloaded")
             if self.applied_count >= self.applno:
                 print(f"applied {self.applied_count} jobs")
