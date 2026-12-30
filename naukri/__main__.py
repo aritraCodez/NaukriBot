@@ -48,7 +48,27 @@ def apply_naukri(profile, number, filters):
         job_age = int(job_age) if job_age else None
         return bot.filter_apply(search, experience, location, job_age)
 
-    tab = input(f"Choose from these options to start: {bot.tabs} : ")
+    tab_aliases = {
+        "p": "profile",
+        "a": "apply",
+        "h": "handpicked",
+        "handpicked for you": "handpicked",
+        "handpicked_for_you": "handpicked",
+        "pr": "preference",
+        "s": "similar_jobs",
+    }
+    tab_options = [
+        "profile (p)",
+        "apply (a)",
+        "handpicked (h)",
+        "preference (pr)",
+        "similar_jobs (s)",
+    ]
+    tab = input(f"Choose from these options to start: {tab_options} : ").strip().lower()
+    tab = tab_aliases.get(tab, tab)
+    if tab not in bot.tabs:
+        print(f"Invalid option '{tab}'. Choose from: {tab_options}")
+        return None
     return bot.start_apply(tab)
 
 
