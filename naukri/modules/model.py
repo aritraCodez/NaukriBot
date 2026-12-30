@@ -78,6 +78,16 @@ def training(data):
             "answer": data['Preferred work location']
         },
         {
+            "patterns": [
+                "What is your preferred mode of work?",
+                "What work mode do you prefer?",
+                "Do you prefer remote, hybrid, or office work?",
+                "Are you looking for remote work?"
+            ],
+            "tag": "preferred_work_mode",
+            "answer": data['Preferred mode of work']
+        },
+        {
             "patterns": ["What is your notice period?", "When can you join?", "What is your availability to join?", "How soon can you start?"],
             "tag": "notice_period",
             "answer": data['Notice period']

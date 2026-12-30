@@ -6,6 +6,7 @@ It uses playwright for web automation tasks, and to answer questions while apply
 # Getting Started
 
 ### Prerequisites
+
 - Python
 - pip
 - venv
@@ -13,44 +14,62 @@ It uses playwright for web automation tasks, and to answer questions while apply
 ### Installation
 
 step 1: Clone the repository
+
 ```bash
     git clone https://github.com/aman-dayal/jobautobot.git NaukriBot
 ```
-step 2: Navigate to the folder containing the code  
+
+step 2: Navigate to the folder containing the code
+
 ```bash
 cd NaukriBot
 ```
+
 step 3: create a virtual environment and activate it
 
 For linux
+
 ```bash
-python3 -m venv jbvnv && source jbvnv/bin/activate
+python3 -m venv venv && source venv/bin/activate
 ```
+
 For Windows powershell
+
 ```bash
-python -m venv jbvnv &&  jbvnv/scripts/activate.ps1
+python -m venv venv &&  venv/scripts/activate.ps1
 ```
+
 For Windows cmd
+
 ```bash
-python -m venv jbvnv
-call jbvnv/scripts/activate
+python -m venv venv
+call venv/scripts/activate
 ```
+
 step 4: Install the required packages
+
 ```bash
 pip install -r requirements.txt
 ```
+
 step 5: Install the required playwright packages and browser binaries
+
 ```bash
 playwright install
 ```
+
 or
+
 ```bash
 playwright install --with-deps
 ```
+
 or
+
 ```bash
 playwright install chromium
 ```
+
 ### Usage
 
 Now that setup is complete, train the model used to answer application questions. Fill in your details in `naukri/data/user_data.json`.
@@ -61,17 +80,21 @@ Finally its time to train the model using the data you just updated.
 Make sure you are in the root directory of the project and the virtual environment is activated.
 
 To train the model run:
+
 ```bash
 python -m naukri --train
 ```
+
 If there is exactly one existing trained profile, it is selected automatically;
 if there are multiple, choose one from the displayed list. If none exists yet,
 the model is saved under the default profile.
 
 To apply on Naukri, run:
+
 ```bash
 python -m naukri --apply
 ```
+
 When applying, choose `e` for Edge or `c` for Chrome. The bot opens its own
 persistent browser profile and navigates to Naukri automatically;
 you can keep your regular browser windows open. Sign in to Naukri in the bot's
@@ -84,11 +107,12 @@ terminal and saves the question/answer to the active profile for reuse. Leave
 the answer blank to stop that application flow without sending a response.
 Saved answers are included the next time you run `python -m naukri --train`.
 If you would like to apply filters to search for the jobs run:
+
 ```bash
 python -m naukri --apply --filters
 ```
+
 Follow the prompts to select the browser and job filters.
 The experience filter accepts decimal years and rounds up to the next whole-year option (for example, `2.5` or `2.9` selects `3`).
 If Naukri cannot find its apply controls, it leaves the browser open for
 inspection until you press Enter in the terminal.
-
