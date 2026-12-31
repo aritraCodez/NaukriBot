@@ -91,8 +91,7 @@ class ChatbotModel():
             if intent['tag'] == tag:
                 result = intent['answer']
                 break
-        res = lambda y: y if y not in " " else "A"
-        return res(result)
+        return "A" if result == " " else result
 
     def chatbot_response(self, msg):
         intents = self.predict_class(msg)
@@ -173,6 +172,14 @@ class ChatbotAgent:
                     )
                     return {"status": "unanswered"}
                 print('answer',answer)
+                answer_values = answer if isinstance(answer, list) else [answer]
+                if not answer_values or any(
+                    not isinstance(value, str) for value in answer_values
+                ):
+                    raise ValueError(
+                        "Naukri question answer must be a string or a list of strings."
+                    )
+                answer_text = ", ".join(answer_values)
 
                 checkboxes = cbcn.query_selector_all('input[type="checkbox"]')
                 radio_buttons = cbcn.query_selector_all('input[type="radio"]')
@@ -186,7 +193,7 @@ class ChatbotAgent:
                     continue
                 elif radio_buttons or checkboxes:
                     _buttons = radio_buttons or checkboxes
-                    print("The new question requires a radio button selection.")
+                    print("The new question requires a choice selection.")
                     options = []
                     for button in _buttons:
                         option_id = button.get_attribute("id")
@@ -202,42 +209,55 @@ class ChatbotAgent:
                     if not options:
                         raise ValueError("Naukri question options had no selectable IDs.")
                     print("Options:", [text for text, _ in options])
-                    matched = next(
-                        (
-                            text
-                            for text, _ in options
-                            if normalize_question(text) == normalize_question(answer)
-                        ),
-                        None,
-                    )
-                    if matched is None:
-                        matched = self.match_by_sentiment(
-                            answer, [text for text, _ in options]
+                    matched_options = []
+                    for answer_value in answer_values:
+                        matched_option = next(
+                            (
+                                option
+                                for option in options
+                                if normalize_question(option[0])
+                                == normalize_question(answer_value)
+                            ),
+                            None,
+                        )
+                        if matched_option and matched_option not in matched_options:
+                            matched_options.append(matched_option)
+                    if not matched_options:
+                        matched_text = self.match_by_sentiment(
+                            answer_values[0], [text for text, _ in options]
                         )[0]
-                    finnas = next(option_id for text, option_id in options if text == matched)
-                    print('FINALANSWER',finnas)
-                    label_ = page.locator(f'label[for="{finnas}"]')
-                    label_.click(force=True)
+                        matched_options = [
+                            next(option for option in options if option[0] == matched_text)
+                        ]
+                    if radio_buttons:
+                        matched_options = matched_options[:1]
+                    for _, option_id in matched_options:
+                        print('FINALANSWER',option_id)
+                        page.locator(f'label[for="{option_id}"]').click(force=True)
                 elif text_input.is_visible():
                     print("The new question requires text input.")
-                    text_input.type(answer,delay=100)
+                    text_input.type(answer_text,delay=100)
                 elif suggs:
                     print("found suggs")
                     options = [el.evaluate('el => el.innerText') for el in suggs]
                     finnas = next(
                         (
                             option
+                            for answer_value in answer_values
                             for option in options
-                            if normalize_question(option) == normalize_question(answer)
+                            if normalize_question(option)
+                            == normalize_question(answer_value)
                         ),
                         None,
                     )
                     if finnas is None:
-                        finnas = self.match_by_sentiment(answer,options)[0]
+                        finnas = self.match_by_sentiment(
+                            answer_values[0], options
+                        )[0]
                     print(finnas)
                     page.click(f'text="{finnas}"')
                 elif dob:
-                    dob = answer.strip().split("/")
+                    dob = answer_text.strip().split("/")
                     page.locator("input[name='day']").type(dob[0],delay=100)
                     page.locator("input[name='month']").type(dob[1],delay=100)
                     page.locator("input[name='year']").type(dob[2],delay=100)
@@ -254,7 +274,7 @@ class ChatbotAgent:
                 time.sleep(1)
         except Exception as e:
             print(e)
-            return {"response":'error occured on classify_new_question',"error":str(e)}
+            return {"status": "error", "error": str(e)}
 
 class NaukriBot:
     def __init__(self, username, number=10):
@@ -563,6 +583,8 @@ class NaukriBot:
                         "response": "unanswered application question",
                         "applied": self.applied_count,
                     }
+                if question_result and question_result.get("status") == "error":
+                    raise RuntimeError(question_result["error"])
                 try:
                     expect(self.page).to_have_url(self.pattern)
                     self.applied_count += cbapl["clicked"]
