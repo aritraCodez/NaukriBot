@@ -11,10 +11,26 @@
     "Email": "xxxxx@gmail.com",
     "Notice period": "30",
     "Last working day": "Not applicable",
-    "Skills": [
-"full stack developer","frontend developer","backend developer","ui/ux","ai integration"
-],
-    "Date of birth": "0x/0x/xxxx",
+    "Skills": {
+        "ReactJS": "2.5",
+        "React Native": "2.5",
+        "Tailwind CSS": "2.5",
+        "shadcn": "2.5",
+        "Redux": "2.5",
+        "Vite": "2.5",
+        "JavaScript": "2.5",
+        "TypeScript": "2.5",
+        "Java": "2.5",
+        "Python": "2.5",
+        "FastAPI": "2.5",
+        "SQLite": "2.5",
+        "PostgreSQL": "2.5",
+        "MySQL": "2.5",
+        "SQL": "2.5",
+        "Hugging Face": "2.5",
+        "Prompt Engineering": "2.5"
+    },
+    "Date of birth": "01/02/2003",
     "Gender": "Male",
     "Preferred work location": [
     "Hyderabad",
@@ -25,5 +41,5 @@
     "Gurugram",
     "Pune"
   ],
-    "Preferred mode of work": "Remote"
+    "Preferred mode of work": "Remote or hybrid"
 }

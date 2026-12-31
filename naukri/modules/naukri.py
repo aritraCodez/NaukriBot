@@ -31,6 +31,13 @@ TAB_SELECTORS = {
     "preference": ("#preference", re.compile(r"^Preferences\b", re.IGNORECASE)),
     "similar_jobs": ("#similar_jobs", re.compile(r"^Similar\b", re.IGNORECASE)),
 }
+SKILL_EXPERIENCE_ALIASES = {
+    "reactjs": ("react js",),
+    "tailwind css": ("tailwind", "tailwindcss"),
+    "sqlite": ("sql lite",),
+    "postgresql": ("postgres",),
+    "hugging face": ("huggingface",),
+}
 
 class ChatbotModel():
     def __init__(self, user_data):
@@ -106,8 +113,40 @@ class ChatbotAgent:
         self.username = username
         self.page = page
         with open(f"./naukri/data/{user}/training_data.json", 'r') as json_file:
-            user_data = json.load(json_file)    
-        self.model = ChatbotModel(user_data)
+            training_data = json.load(json_file)
+        with open(
+            "./naukri/data/user_data.json", "r", encoding="utf-8"
+        ) as json_file:
+            profile_data = json.load(json_file)
+
+        skills = profile_data["Skills"]
+        if skills == "":
+            skills = []
+        if isinstance(skills, dict):
+            self.skill_experience = {
+                normalize_question(skill): str(experience)
+                for skill, experience in skills.items()
+            }
+            skill_names = skills.keys()
+        elif isinstance(skills, list):
+            self.skill_experience = {}
+            skill_names = skills
+        else:
+            raise TypeError(
+                "Skills must be a list of skill names or a mapping of "
+                "skills to experience."
+            )
+
+        current_answers = {
+            "current_experience": str(profile_data["Total experience"]),
+            "preferred_work_mode": profile_data["Preferred mode of work"],
+            "Skills": ", ".join(str(skill) for skill in skill_names),
+        }
+        for intent in training_data:
+            if intent["tag"] in current_answers:
+                intent["answer"] = current_answers[intent["tag"]]
+
+        self.model = ChatbotModel(training_data)
         self.learned_questions = load_learned_questions(username)
         self.analyzer = SentimentIntensityAnalyzer()
 
@@ -117,6 +156,10 @@ class ChatbotAgent:
             if normalize_question(item["question"]) == normalized:
                 print("Using a saved answer for this Naukri question.")
                 return item["answer"]
+
+        skill_answer = self._skill_experience_answer(question)
+        if skill_answer is not None:
+            return skill_answer
 
         answer = self.model.chatbot_response(question)
         if answer is not None:
@@ -134,6 +177,30 @@ class ChatbotAgent:
         )
         print("Saved this question and answer for future applications.")
         return answer
+
+    def _skill_experience_answer(self, question):
+        normalized = normalize_question(question)
+        skill_query = re.search(
+            r"\bexperience\b.*\b(?:in|with|on|for)\s+(.+)$", normalized
+        ) or re.search(r"\bworking\s+with\s+(.+)$", normalized)
+        if not skill_query:
+            return None
+
+        normalized_question = f" {normalized} "
+        for skill, experience in self.skill_experience.items():
+            aliases = SKILL_EXPERIENCE_ALIASES.get(skill, ())
+            if any(
+                f" {variant} " in normalized_question
+                for variant in (skill, *aliases)
+            ):
+                return experience
+
+        target = skill_query.group(1)
+        if target.startswith(
+            ("the ", "this ", "that ", "my ", "your ", "our ", "a ", "an ")
+        ):
+            return None
+        return "0"
 
     def sentiment_score(self,text):
         score = self.analyzer.polarity_scores(text)
