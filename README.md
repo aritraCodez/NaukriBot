@@ -74,6 +74,9 @@ playwright install chromium
 
 Now that setup is complete, train the model used to answer application questions. Fill in your details in `naukri/data/user_data.json`.
 Keep the dob in the format DD/MM/YYYY .
+Set `Skills` to a JSON object mapping each technology to years of experience.
+The bot answers skill-specific experience questions for technologies outside
+that object with `0`.
 
 Finally its time to train the model using the data you just updated.
 
@@ -106,6 +109,11 @@ If the model cannot recognize a question, the bot asks for your answer in the
 terminal and saves the question/answer to the active profile for reuse. Leave
 the answer blank to stop that application flow without sending a response.
 Saved answers are included the next time you run `python -m naukri --train`.
+Application questions can change between job listings, so review and update
+`naukri/data/<profile>/learned_questions.json` when a listing introduces new
+questions or requires different answers. It contains a JSON list of objects
+with `question` and `answer` fields. The bot also adds answers automatically
+when you respond to an unrecognized question.
 If you would like to apply filters to search for the jobs run:
 
 ```bash
