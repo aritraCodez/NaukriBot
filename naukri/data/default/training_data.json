@@ -1,0 +1,413 @@
+[
+    {
+        "patterns": [
+            "What is your full name?",
+            "Tell me your full name.",
+            "What is your name?",
+            "Can I have your full name?"
+        ],
+        "tag": "full_name",
+        "answer": "Aritra Bhattacharya"
+    },
+    {
+        "patterns": [
+            "what is your gender?",
+            "what do you identify as?",
+            "Gender"
+        ],
+        "tag": "gender",
+        "answer": "Male"
+    },
+    {
+        "patterns": [
+            "What is your mobile number?",
+            "Tell me your phone number.",
+            "What is cell phone number?",
+            "Can I have your mobile phone number?"
+        ],
+        "tag": "mobile",
+        "answer": "8894439476"
+    },
+    {
+        "patterns": [
+            "What is your email address?",
+            "Tell me your email.",
+            "What is your email?",
+            "Can I have your email?"
+        ],
+        "tag": "email",
+        "answer": "aritra20192020@gmail.com"
+    },
+    {
+        "patterns": [
+            "Where are you located?",
+            "What is your location?",
+            "Where do you live?",
+            "Your current city?",
+            "which state are you from?"
+        ],
+        "tag": "location",
+        "answer": "Hyderabad"
+    },
+    {
+        "patterns": [
+            "What is your current salary?",
+            "What is your CTC?",
+            "How much are you earning?",
+            "What is your income?"
+        ],
+        "tag": "current_salary",
+        "answer": "9.1"
+    },
+    {
+        "patterns": [
+            "What is your first name?",
+            "Tell me your first name.",
+            "What is your given name?",
+            "Can I know your first name?"
+        ],
+        "tag": "first_name",
+        "answer": "Aritra"
+    },
+    {
+        "patterns": [
+            "What is your last name?",
+            "What is your surname?",
+            "Tell me your last name.",
+            "Your family name?"
+        ],
+        "tag": "last_name",
+        "answer": "Bhattacharya"
+    },
+    {
+        "patterns": [
+            "What is your date of birth?",
+            "When is your birthday?",
+            "What is your DOB?",
+            "Your birth date?"
+        ],
+        "tag": "date_of_birth",
+        "answer": "01/02/2003"
+    },
+    {
+        "patterns": [
+            "What is your expected salary?",
+            "What is your desired CTC?",
+            "What salary are you expecting?",
+            "Your expected income?"
+        ],
+        "tag": "expected_salary",
+        "answer": "16"
+    },
+    {
+        "patterns": [
+            "What is your preferred work location?",
+            "Where do you prefer to work?",
+            "What is your desired job location?",
+            "Your preferred city for work?"
+        ],
+        "tag": "preferred_location",
+        "answer": [
+            "Hyderabad",
+            "Bangalore",
+            "Kolkata",
+            "Noida",
+            "Delhi",
+            "Gurugram",
+            "Pune"
+        ]
+    },
+    {
+        "patterns": [
+            "What is your preferred mode of work?",
+            "What work mode do you prefer?",
+            "Do you prefer remote, hybrid, or office work?",
+            "Are you looking for remote work?"
+        ],
+        "tag": "preferred_work_mode",
+        "answer": "Remote or hybrid"
+    },
+    {
+        "patterns": [
+            "What is your notice period?",
+            "When can you join?",
+            "What is your availability to join?",
+            "How soon can you start?"
+        ],
+        "tag": "notice_period",
+        "answer": "30"
+    },
+    {
+        "patterns": [
+            "What is your last working day?",
+            "When is your last working day?",
+            "Please provide your last working day",
+            "Last working day"
+        ],
+        "tag": "last_working_day",
+        "answer": "Not applicable"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have?",
+            "What is your current experience?",
+            "How much experience do you have?",
+            "Your total work experience?",
+            "Current professional experience?"
+        ],
+        "tag": "current_experience",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "Have you worked at our organization?",
+            "Were you previously employed by organization?",
+            "Did you work for organization?"
+        ],
+        "tag": "bool_employee",
+        "answer": "No"
+    },
+    {
+        "patterns": [
+            "How should we address you?",
+            "What is your salutation?",
+            "What is your title?",
+            "How do you prefer to be addressed?"
+        ],
+        "tag": "salutation",
+        "answer": "Mr"
+    },
+    {
+        "patterns": [
+            "I consent to the Privacy Policy",
+            "Do you agree to the Privacy Policy?",
+            "I accept the Privacy Policy",
+            "Consent to the Privacy Policy"
+        ],
+        "tag": "privacy_policy_consent",
+        "answer": "Yes"
+    },
+    {
+        "patterns": [
+            "Are you currently residing in location or willing to relocate to location?",
+            "Do you live in location or are you open to relocating?",
+            "Are you based in location or would you move to location?",
+            "Are you willing to move to location?",
+            "Do you live in location or are you considering relocating?"
+        ],
+        "tag": "relocation_bool",
+        "answer": "yes"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in ReactJS ?",
+            "Experience in ReactJS",
+            "How long have you been working with ReactJS ?"
+        ],
+        "tag": "ReactJS_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in React Native ?",
+            "Experience in React Native",
+            "How long have you been working with React Native ?"
+        ],
+        "tag": "React Native_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in Tailwind CSS ?",
+            "Experience in Tailwind CSS",
+            "How long have you been working with Tailwind CSS ?"
+        ],
+        "tag": "Tailwind CSS_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in shadcn ?",
+            "Experience in shadcn",
+            "How long have you been working with shadcn ?"
+        ],
+        "tag": "shadcn_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in Redux ?",
+            "Experience in Redux",
+            "How long have you been working with Redux ?"
+        ],
+        "tag": "Redux_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in Vite ?",
+            "Experience in Vite",
+            "How long have you been working with Vite ?"
+        ],
+        "tag": "Vite_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in JavaScript ?",
+            "Experience in JavaScript",
+            "How long have you been working with JavaScript ?"
+        ],
+        "tag": "JavaScript_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in TypeScript ?",
+            "Experience in TypeScript",
+            "How long have you been working with TypeScript ?"
+        ],
+        "tag": "TypeScript_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in Java ?",
+            "Experience in Java",
+            "How long have you been working with Java ?"
+        ],
+        "tag": "Java_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in Python ?",
+            "Experience in Python",
+            "How long have you been working with Python ?"
+        ],
+        "tag": "Python_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in FastAPI ?",
+            "Experience in FastAPI",
+            "How long have you been working with FastAPI ?"
+        ],
+        "tag": "FastAPI_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in SQLite ?",
+            "Experience in SQLite",
+            "How long have you been working with SQLite ?"
+        ],
+        "tag": "SQLite_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in PostgreSQL ?",
+            "Experience in PostgreSQL",
+            "How long have you been working with PostgreSQL ?"
+        ],
+        "tag": "PostgreSQL_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in MySQL ?",
+            "Experience in MySQL",
+            "How long have you been working with MySQL ?"
+        ],
+        "tag": "MySQL_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in SQL ?",
+            "Experience in SQL",
+            "How long have you been working with SQL ?"
+        ],
+        "tag": "SQL_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in Hugging Face ?",
+            "Experience in Hugging Face",
+            "How long have you been working with Hugging Face ?"
+        ],
+        "tag": "Hugging Face_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "How many years of experience do you have in Prompt Engineering ?",
+            "Experience in Prompt Engineering",
+            "How long have you been working with Prompt Engineering ?"
+        ],
+        "tag": "Prompt Engineering_exp",
+        "answer": "2.5"
+    },
+    {
+        "patterns": [
+            "What are your key skills?",
+            "Tell me your skills.",
+            "What skills do you have?",
+            "Your key competencies?"
+        ],
+        "tag": "Skills",
+        "answer": "ReactJS, React Native, Tailwind CSS, shadcn, Redux, Vite, JavaScript, TypeScript, Java, Python, FastAPI, SQLite, PostgreSQL, MySQL, SQL, Hugging Face, Prompt Engineering"
+    },
+    {
+        "patterns": [
+            "Have you developed REST APIs using Core Java, Spring Boot and Spring Data JPA/Hibernate?"
+        ],
+        "tag": "learned_question_0",
+        "answer": "No"
+    },
+    {
+        "patterns": [
+            "Kindly provide your overall CGPA."
+        ],
+        "tag": "learned_question_1",
+        "answer": "8.39"
+    },
+    {
+        "patterns": [
+            "Highest Educational Qualification"
+        ],
+        "tag": "learned_question_2",
+        "answer": "Bachelors"
+    },
+    {
+        "patterns": [
+            "LinkedIn Profile"
+        ],
+        "tag": "learned_question_3",
+        "answer": "xxxx"
+    },
+    {
+        "patterns": [
+            "Website"
+        ],
+        "tag": "learned_question_4",
+        "answer": "N/A"
+    },
+    {
+        "patterns": [
+            "Are you comfortable with a 3-month contract engagement and a hybrid work arrangement based out of our Delhi office?"
+        ],
+        "tag": "learned_question_5",
+        "answer": "No"
+    },
+    {
+        "patterns": [
+            "Are you comfortable attending a face-to-face discussion in Hyderabad ?"
+        ],
+        "tag": "learned_question_6",
+        "answer": "yes"
+    }
+]
