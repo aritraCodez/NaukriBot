@@ -3,6 +3,43 @@
 NaukriBot automates job applications on the Naukri platform.
 It uses playwright for web automation tasks, and to answer questions while applying for jobs, it uses a Neural network model from tensorflow for classification trained upon user data.
 
+## Workflow Architecture
+
+```mermaid
+flowchart TD
+    CLI["python -m naukri"]
+    CLI --> MODE{"Selected command"}
+
+    MODE -->|--train| TRAIN_PROFILE["Resolve chatbot profile"]
+    TRAIN_PROFILE --> PROFILE_DATA["Read naukri/data/user_data.json"]
+    TRAIN_PROFILE --> LEARNED_DATA["Read profile learned_questions.json"]
+    PROFILE_DATA --> INTENTS["Build profile and skill answer intents"]
+    LEARNED_DATA --> INTENTS
+    INTENTS --> TRAIN["Train TensorFlow question classifier"]
+    TRAIN --> SAVE_MODEL["Save model.keras and training_data.json in profile"]
+
+    MODE -->|--apply| APPLY_SETUP["Choose browser, profile, and job source"]
+    APPLY_SETUP --> BROWSER["Open persistent Edge or Chrome profile"]
+    BROWSER --> LOGIN["Reuse Naukri session or sign in"]
+    LOGIN --> JOBS["Open chosen tab or filtered job search"]
+    JOBS --> SELECT["Select jobs and start application"]
+    SELECT --> QUESTION{"Application question?"}
+
+    QUESTION -->|Saved answer| ANSWER["Use exact answer from learned_questions.json"]
+    QUESTION -->|Skill experience| SKILL["Use configured years, or 0 if unlisted"]
+    QUESTION -->|Other known question| MODEL["Classify with saved TensorFlow model"]
+    QUESTION -->|Unrecognized| PROMPT["Ask for answer in terminal"]
+    PROMPT --> SAVE_ANSWER["Save question and answer to learned_questions.json"]
+    SAVE_ANSWER --> ANSWER
+
+    ANSWER --> RESPOND["Select matching option or enter answer"]
+    SKILL --> RESPOND
+    MODEL --> RESPOND
+    RESPOND --> MORE{"More application questions or jobs?"}
+    MORE -->|Yes| QUESTION
+    MORE -->|No| CLOSE["Finish and close browser session"]
+```
+
 # Getting Started
 
 ### Prerequisites
