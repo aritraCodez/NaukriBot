@@ -1,7 +1,9 @@
 # NaukriBot
 
 NaukriBot automates job applications on the Naukri platform.
-It uses playwright for web automation tasks, and to answer questions while applying for jobs, it uses a Neural network model from tensorflow for classification trained upon user data.
+For application questions, it checks saved answers and profile facts, then uses
+a local sentence-embedding model for semantic matching. The existing TensorFlow
+intent classifier remains a high-confidence fallback for simple questions.
 
 ## Workflow Architecture
 
@@ -27,14 +29,18 @@ flowchart TD
 
     QUESTION -->|Saved answer| ANSWER["Use exact answer from learned_questions.json"]
     QUESTION -->|Skill experience| SKILL["Use configured years, or 0 if unlisted"]
-    QUESTION -->|Other known question| MODEL["Classify with saved TensorFlow model"]
-    QUESTION -->|Unrecognized| PROMPT["Ask for answer in terminal"]
+    QUESTION -->|Other question| EMBEDDING["Match question to known examples locally"]
+    EMBEDDING -->|Confident match| RESPOND
+    EMBEDDING -->|Uncertain| SIMPLE{"Single-condition question?"}
+    SIMPLE -->|Yes| MODEL["Try high-confidence TensorFlow intent"]
+    SIMPLE -->|No| PROMPT["Ask for answer in terminal"]
+    MODEL -->|Confident match| RESPOND
+    MODEL -->|Uncertain| PROMPT
     PROMPT --> SAVE_ANSWER["Save question and answer to learned_questions.json"]
     SAVE_ANSWER --> ANSWER
 
     ANSWER --> RESPOND["Select matching option or enter answer"]
     SKILL --> RESPOND
-    MODEL --> RESPOND
     RESPOND --> MORE{"More application questions or jobs?"}
     MORE -->|Yes| QUESTION
     MORE -->|No| CLOSE["Finish and close browser session"]
@@ -89,31 +95,31 @@ step 4: Install the required packages
 pip install -r requirements.txt
 ```
 
-step 5: Install the required playwright packages and browser binaries
-
-```bash
-playwright install
-```
-
-or
-
-```bash
-playwright install --with-deps
-```
-
-or
-
-```bash
-playwright install chromium
-```
-
 ### Usage
 
 Now that setup is complete, train the model used to answer application questions. Fill in your details in `naukri/data/user_data.json`.
 Keep the dob in the format DD/MM/YYYY .
 Set `Skills` to a JSON object mapping each technology to years of experience.
 The bot answers skill-specific experience questions for technologies outside
-that object with `0`.
+that object with `0`. Optionally, use `Skill groups` to map category names to
+technology names from `Skills`. The bot answers a category question with the
+highest configured experience among the mapped technologies. For example:
+
+```json
+{
+  "Skill groups": {
+    "AI Platform": ["Hugging Face", "Prompt Engineering"],
+    "Front End Technologies": ["ReactJS", "React Native", "JavaScript"],
+    "Back End Technologies": ["Python", "FastAPI", "PostgreSQL"]
+  }
+}
+```
+
+Customize these mappings in `user_data.json`; users do not need to edit Python
+code to add or change categories.
+The first application run downloads the sentence-embedding model from Hugging
+Face. It runs locally afterward; your profile and questions are not sent to
+Hugging Face. An internet connection is needed for the initial download.
 
 Finally its time to train the model using the data you just updated.
 
@@ -142,6 +148,9 @@ browser the first time you use it. That profile is saved separately
 and reused on later runs. If Naukri asks you to sign in, do so in the browser
 and then return to the terminal.
 Naukri uses the saved chatbot profile to answer application questions.
+For each transformer match, the CLI prints the best and runner-up intents,
+their cosine similarity scores, the score margin, configured thresholds, and
+whether the match was accepted. These scores are similarities, not probabilities.
 If the model cannot recognize a question, the bot asks for your answer in the
 terminal and saves the question/answer to the active profile for reuse. Leave
 the answer blank to stop that application flow without sending a response.

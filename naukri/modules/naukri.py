@@ -18,8 +18,14 @@ from .learned_questions import (
     normalize_question,
     save_learned_question,
 )
+from .semantic_matcher import SemanticQuestionMatcher
 
 APPLICATION_FLOW_TIMEOUT_MS = 15000
+APPLICATION_COMPLETION_MESSAGES = {"thank you for your responses"}
+LEGACY_CLASSIFIER_CONFIDENCE_THRESHOLD = 0.8
+MULTI_CONDITION_QUESTION = re.compile(
+    r"\b(?:and|or|but|plus|both)\b|\bas well as\b"
+)
 RECOMMENDED_JOBS_URL = "https://www.naukri.com/mnjuser/recommendedjobs"
 TAB_SELECTORS = {
     "profile": ("#profile", re.compile(r"^Profile\b", re.IGNORECASE)),
@@ -32,12 +38,39 @@ TAB_SELECTORS = {
     "similar_jobs": ("#similar_jobs", re.compile(r"^Similar\b", re.IGNORECASE)),
 }
 SKILL_EXPERIENCE_ALIASES = {
-    "reactjs": ("react js",),
+    "reactjs": ("react", "react js"),
+    "fastapi": ("fast api",),
     "tailwind css": ("tailwind", "tailwindcss"),
     "sqlite": ("sql lite",),
     "postgresql": ("postgres",),
     "hugging face": ("huggingface",),
 }
+
+
+def _normalize_skill_groups(groups):
+    if not isinstance(groups, dict):
+        raise TypeError(
+            "'Skill groups' must be a mapping of group names to skill lists."
+        )
+
+    normalized_groups = {}
+    for group, skills in groups.items():
+        if not isinstance(group, str) or not group.strip():
+            raise ValueError("Skill group names must be non-empty strings.")
+        if not isinstance(skills, list) or any(
+            not isinstance(skill, str) or not skill.strip() for skill in skills
+        ):
+            raise TypeError(
+                f"Skills in group '{group}' must be a list of non-empty strings."
+            )
+
+        normalized_group = normalize_question(group)
+        if normalized_group in normalized_groups:
+            raise ValueError(f"Duplicate skill group name after normalization: {group}")
+        normalized_groups[normalized_group] = tuple(
+            normalize_question(skill) for skill in skills
+        )
+    return normalized_groups
 
 class ChatbotModel():
     def __init__(self, user_data):
@@ -136,6 +169,9 @@ class ChatbotAgent:
                 "Skills must be a list of skill names or a mapping of "
                 "skills to experience."
             )
+        self.skill_groups = _normalize_skill_groups(
+            profile_data.get("Skill groups", {})
+        )
 
         current_answers = {
             "current_experience": str(profile_data["Total experience"]),
@@ -147,6 +183,7 @@ class ChatbotAgent:
                 intent["answer"] = current_answers[intent["tag"]]
 
         self.model = ChatbotModel(training_data)
+        self.semantic_matcher = SemanticQuestionMatcher(training_data)
         self.learned_questions = load_learned_questions(username)
         self.analyzer = SentimentIntensityAnalyzer()
 
@@ -161,9 +198,18 @@ class ChatbotAgent:
         if skill_answer is not None:
             return skill_answer
 
-        answer = self.model.chatbot_response(question)
-        if answer is not None:
-            return answer
+        intent = self.semantic_matcher.predict_intent(question)
+        if intent is not None:
+            return self.model.get_response([{"intent": intent}])
+
+        if not MULTI_CONDITION_QUESTION.search(normalized):
+            intents = self.model.predict_class(question)
+            if (
+                intents
+                and float(intents[0]["probability"])
+                >= LEGACY_CLASSIFIER_CONFIDENCE_THRESHOLD
+            ):
+                return self.model.get_response(intents)
 
         print(f"Unrecognized Naukri question: {question}")
         answer = input(
@@ -182,11 +228,22 @@ class ChatbotAgent:
         normalized = normalize_question(question)
         skill_query = re.search(
             r"\bexperience\b.*\b(?:in|with|on|for)\s+(.+)$", normalized
-        ) or re.search(r"\bworking\s+with\s+(.+)$", normalized)
+        ) or re.search(r"\b(?:working|worked)\s+with\s+(.+)$", normalized)
         if not skill_query:
             return None
 
         normalized_question = f" {normalized} "
+        for group, skills in self.skill_groups.items():
+            if f" {group} " in normalized_question:
+                experiences = [
+                    self.skill_experience[skill]
+                    for skill in skills
+                    if skill in self.skill_experience
+                ]
+                if experiences:
+                    return max(experiences, key=float)
+                return "0"
+
         for skill, experience in self.skill_experience.items():
             aliases = SKILL_EXPERIENCE_ALIASES.get(skill, ())
             if any(
@@ -231,6 +288,10 @@ class ChatbotAgent:
                 
                 print("New question appeared:", question_element.inner_text())
                 question = question_element.inner_text()
+                if normalize_question(question) in APPLICATION_COMPLETION_MESSAGES:
+                    print("Naukri confirmed all application responses.")
+                    return {"status": "completed"}
+
                 answer = self.answer_question(question)
                 if answer is None:
                     print(

@@ -30,6 +30,31 @@
         "Hugging Face": "2.5",
         "Prompt Engineering": "2.5"
     },
+    "Skill groups": {
+        "AI Platform": [
+            "Hugging Face",
+            "Prompt Engineering"
+        ],
+        "Front End Technologies": [
+            "ReactJS",
+            "React Native",
+            "Tailwind CSS",
+            "shadcn",
+            "Redux",
+            "Vite",
+            "JavaScript",
+            "TypeScript"
+        ],
+        "Back End Technologies": [
+            "Java",
+            "Python",
+            "FastAPI",
+            "SQLite",
+            "PostgreSQL",
+            "MySQL",
+            "SQL"
+        ]
+    },
     "Date of birth": "01/02/2003",
     "Gender": "Male",
     "Preferred work location": [
