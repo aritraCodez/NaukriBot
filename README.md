@@ -1,6 +1,6 @@
-# NaukriBot
+# Job-Bot
 
-NaukriBot automates job applications on **Naukri** and **Indeed** using a shared
+Job-Bot automates job applications on **Naukri** and **Indeed** using a shared
 **Camoucat** (formerly Camoufox) persistent browser session and a shared question-answering engine.
 For application questions on both platforms, it checks saved answers and profile
 facts, then uses a local sentence-embedding model for semantic matching. The
@@ -62,13 +62,13 @@ flowchart TD
 step 1: Clone the repository
 
 ```bash
-    git clone https://github.com/aman-dayal/jobautobot.git NaukriBot
+    git clone https://github.com/aman-dayal/jobautobot.git Job-Bot
 ```
 
 step 2: Navigate to the folder containing the code
 
 ```bash
-cd NaukriBot
+cd Job-Bot
 ```
 
 step 3: create a virtual environment and activate it
@@ -147,7 +147,7 @@ the model is saved under the default profile.
 
 ### Quick Run Commands
 
-From `NaukriBot` with your virtual environment activated:
+From `Job-Bot` with your virtual environment activated:
 
 ```bash
 # Train the shared model (first time, or after updating user_data.json / learned_questions.json)
