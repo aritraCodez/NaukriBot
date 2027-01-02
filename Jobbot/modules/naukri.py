@@ -1,31 +1,27 @@
 import time
 import re
-import numpy as np
-import nltk 
-import json
+from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 from playwright.sync_api import (
     Error as PlaywrightError,
     TimeoutError as PlaywrightTimeoutError,
     expect,
 )
-import tensorflow as tf
-from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
-from nltk.stem import WordNetLemmatizer
 from .browser_session import connect_to_existing_browser
-from .learned_questions import (
-    load_learned_questions,
-    normalize_question,
-    save_learned_question,
+from .learned_questions import normalize_question
+from .logging_utils import setup_file_logger
+from .question_agent import (
+    ChatbotModel,
+    LEGACY_CLASSIFIER_CONFIDENCE_THRESHOLD,
+    MULTI_CONDITION_QUESTION,
+    QuestionAnswerer,
+    SKILL_EXPERIENCE_ALIASES,
+    normalize_skill_groups as _normalize_skill_groups,
 )
-from .semantic_matcher import SemanticQuestionMatcher
 
 APPLICATION_FLOW_TIMEOUT_MS = 15000
+DEFAULT_LOG_PATH = Path(__file__).resolve().parents[2] / "naukri_apply.log"
 APPLICATION_COMPLETION_MESSAGES = {"thank you for your responses"}
-LEGACY_CLASSIFIER_CONFIDENCE_THRESHOLD = 0.8
-MULTI_CONDITION_QUESTION = re.compile(
-    r"\b(?:and|or|but|plus|both)\b|\bas well as\b"
-)
 RECOMMENDED_JOBS_URL = "https://www.naukri.com/mnjuser/recommendedjobs"
 TAB_SELECTORS = {
     "profile": ("#profile", re.compile(r"^Profile\b", re.IGNORECASE)),
@@ -37,242 +33,22 @@ TAB_SELECTORS = {
     "preference": ("#preference", re.compile(r"^Preferences\b", re.IGNORECASE)),
     "similar_jobs": ("#similar_jobs", re.compile(r"^Similar\b", re.IGNORECASE)),
 }
-SKILL_EXPERIENCE_ALIASES = {
-    "reactjs": ("react", "react js"),
-    "fastapi": ("fast api",),
-    "tailwind css": ("tailwind", "tailwindcss"),
-    "sqlite": ("sql lite",),
-    "postgresql": ("postgres",),
-    "hugging face": ("huggingface",),
-}
 
 
-def _normalize_skill_groups(groups):
-    if not isinstance(groups, dict):
-        raise TypeError(
-            "'Skill groups' must be a mapping of group names to skill lists."
-        )
+def setup_naukri_logger(log_path=None):
+    return setup_file_logger(
+        "naukri_apply", Path(log_path) if log_path else DEFAULT_LOG_PATH
+    )
 
-    normalized_groups = {}
-    for group, skills in groups.items():
-        if not isinstance(group, str) or not group.strip():
-            raise ValueError("Skill group names must be non-empty strings.")
-        if not isinstance(skills, list) or any(
-            not isinstance(skill, str) or not skill.strip() for skill in skills
-        ):
-            raise TypeError(
-                f"Skills in group '{group}' must be a list of non-empty strings."
-            )
 
-        normalized_group = normalize_question(group)
-        if normalized_group in normalized_groups:
-            raise ValueError(f"Duplicate skill group name after normalization: {group}")
-        normalized_groups[normalized_group] = tuple(
-            normalize_question(skill) for skill in skills
-        )
-    return normalized_groups
-
-class ChatbotModel():
-    def __init__(self, user_data):
-        self.lemmatizer = WordNetLemmatizer()
-        self.ignore_words = ['?', '!', '.', ',']
-        self.user_data = user_data
-        self.words = []
-        self.classes = []
-        self.load_data()
-        self.load_model()
-
-    def load_data(self):
-        for intent in self.user_data:
-            for pattern in intent['patterns']:
-                word_list = nltk.word_tokenize(pattern)
-                self.words.extend(word_list)
-                if intent['tag'] not in self.classes:
-                    self.classes.append(intent['tag'])
-        self.words = sorted(set([self.lemmatizer.lemmatize(w.lower()) for w in self.words if w not in self.ignore_words]))
-        self.classes = sorted(set(self.classes))
-    
-    def load_model(self):
-        model_path = f"./naukri/data/{user}/model.keras"
-        self.model = tf.keras.models.load_model(model_path)
-
-    def clean_up_sentence(self, sentence):
-        sentence_words = nltk.word_tokenize(sentence)
-        sentence_words = [self.lemmatizer.lemmatize(word.lower()) for word in sentence_words]
-        return sentence_words
-
-    def bow(self, sentence, show_details=True):
-        sentence_words = self.clean_up_sentence(sentence)
-        bag = [0] * len(self.words)
-        for s in sentence_words:
-            for i, w in enumerate(self.words):
-                if w == s:
-                    bag[i] = 1
-                    if show_details:
-                        print("found in bag: %s" % w)
-        return np.array(bag)
-
-    def predict_class(self, sentence):
-        p = self.bow(sentence, show_details=False)
-        if not np.any(p):
-            return []
-        res = self.model.predict(np.array([p]))[0]
-        ERROR_THRESHOLD = 0.25
-        results = [[i, r] for i, r in enumerate(res) if r > ERROR_THRESHOLD]
-        results.sort(key=lambda x: x[1], reverse=True)
-        return_list = []
-        for r in results:
-            return_list.append({"intent": self.classes[r[0]], "probability": str(r[1])})
-        return return_list
-
-    def get_response(self, ints):
-        tag = ints[0]['intent']
-        for intent in self.user_data:
-            if intent['tag'] == tag:
-                result = intent['answer']
-                break
-        return "A" if result == " " else result
-
-    def chatbot_response(self, msg):
-        intents = self.predict_class(msg)
-        if not intents:
-            return None
-        return self.get_response(intents)
-
-class ChatbotAgent:
-    def __init__(self,page,username):
-        global user
-        user = username
-        self.username = username
+class ChatbotAgent(QuestionAnswerer):
+    def __init__(self, page, username, logger=None):
         self.page = page
-        with open(f"./naukri/data/{user}/training_data.json", 'r') as json_file:
-            training_data = json.load(json_file)
-        with open(
-            "./naukri/data/user_data.json", "r", encoding="utf-8"
-        ) as json_file:
-            profile_data = json.load(json_file)
-
-        skills = profile_data["Skills"]
-        if skills == "":
-            skills = []
-        if isinstance(skills, dict):
-            self.skill_experience = {
-                normalize_question(skill): str(experience)
-                for skill, experience in skills.items()
-            }
-            skill_names = skills.keys()
-        elif isinstance(skills, list):
-            self.skill_experience = {}
-            skill_names = skills
-        else:
-            raise TypeError(
-                "Skills must be a list of skill names or a mapping of "
-                "skills to experience."
-            )
-        self.skill_groups = _normalize_skill_groups(
-            profile_data.get("Skill groups", {})
-        )
-
-        current_answers = {
-            "current_experience": str(profile_data["Total experience"]),
-            "preferred_work_mode": profile_data["Preferred mode of work"],
-            "Skills": ", ".join(str(skill) for skill in skill_names),
-        }
-        for intent in training_data:
-            if intent["tag"] in current_answers:
-                intent["answer"] = current_answers[intent["tag"]]
-
-        self.model = ChatbotModel(training_data)
-        self.semantic_matcher = SemanticQuestionMatcher(training_data)
-        self.learned_questions = load_learned_questions(username)
-        self.analyzer = SentimentIntensityAnalyzer()
+        self.logger = logger or setup_naukri_logger()
+        super().__init__(username)
 
     def answer_question(self, question):
-        normalized = normalize_question(question)
-        for item in self.learned_questions:
-            if normalize_question(item["question"]) == normalized:
-                print("Using a saved answer for this Naukri question.")
-                return item["answer"]
-
-        skill_answer = self._skill_experience_answer(question)
-        if skill_answer is not None:
-            return skill_answer
-
-        intent = self.semantic_matcher.predict_intent(question)
-        if intent is not None:
-            return self.model.get_response([{"intent": intent}])
-
-        if not MULTI_CONDITION_QUESTION.search(normalized):
-            intents = self.model.predict_class(question)
-            if (
-                intents
-                and float(intents[0]["probability"])
-                >= LEGACY_CLASSIFIER_CONFIDENCE_THRESHOLD
-            ):
-                return self.model.get_response(intents)
-
-        print(f"Unrecognized Naukri question: {question}")
-        answer = input(
-            "Enter your accurate answer (saved to this chatbot profile): "
-        ).strip()
-        if not answer:
-            return None
-
-        self.learned_questions = save_learned_question(
-            self.username, question, answer
-        )
-        print("Saved this question and answer for future applications.")
-        return answer
-
-    def _skill_experience_answer(self, question):
-        normalized = normalize_question(question)
-        skill_query = re.search(
-            r"\bexperience\b.*\b(?:in|with|on|for)\s+(.+)$", normalized
-        ) or re.search(r"\b(?:working|worked)\s+with\s+(.+)$", normalized)
-        if not skill_query:
-            return None
-
-        normalized_question = f" {normalized} "
-        for group, skills in self.skill_groups.items():
-            if f" {group} " in normalized_question:
-                experiences = [
-                    self.skill_experience[skill]
-                    for skill in skills
-                    if skill in self.skill_experience
-                ]
-                if experiences:
-                    return max(experiences, key=float)
-                return "0"
-
-        for skill, experience in self.skill_experience.items():
-            aliases = SKILL_EXPERIENCE_ALIASES.get(skill, ())
-            if any(
-                f" {variant} " in normalized_question
-                for variant in (skill, *aliases)
-            ):
-                return experience
-
-        target = skill_query.group(1)
-        if target.startswith(
-            ("the ", "this ", "that ", "my ", "your ", "our ", "a ", "an ")
-        ):
-            return None
-        return "0"
-
-    def sentiment_score(self,text):
-        score = self.analyzer.polarity_scores(text)
-        return score['compound'] 
-    
-    def match_by_sentiment(self,target, strings):
-        target_sentiment = self.sentiment_score(target)
-        sentiment_diffs = []
-        for string in strings:
-            string_sentiment = self.sentiment_score(string)
-            diff = abs(target_sentiment - string_sentiment)
-            sentiment_diffs.append((string, diff))
-        
-        best_match = min(sentiment_diffs, key=lambda x: x[1])
-        return best_match[0], best_match[1]
+        return super().answer_question(question, platform="Naukri")
 
     def classify_new_question(self):
         page=self.page
@@ -401,6 +177,7 @@ class ChatbotAgent:
                     return
                 time.sleep(1)
         except Exception as e:
+            self.logger.exception("Naukri chatbot question flow failed.")
             print(e)
             return {"status": "error", "error": str(e)}
 
@@ -414,6 +191,7 @@ class NaukriBot:
         self.username = username
         self.applno = number
         self.applied_count = 0
+        self.logger = setup_naukri_logger()
         self.page_no = 1
         self.tabs = ["profile", "apply", "handpicked", "preference", "similar_jobs"]
         self.pattern = re.compile(r'https://.*/myapply/saveApply\?strJobsarr=')
@@ -426,7 +204,7 @@ class NaukriBot:
             self.page,
             self.owns_context,
         ) = connect_to_existing_browser("naukri.com", "https://www.naukri.com")
-        self.cba = ChatbotAgent(self.page,self.username)
+        self.cba = ChatbotAgent(self.page, self.username, logger=self.logger)
 
     def login(self):
         try:
@@ -457,6 +235,7 @@ class NaukriBot:
             print("Naukri sign-in is still required.")
             return False
         except PlaywrightError as e:
+            self.logger.exception("Error checking the Naukri login session.")
             print(f"Error checking the Naukri login session: {e}")
             return False
 
@@ -465,10 +244,13 @@ class NaukriBot:
         try:
             self.init_browser()
         except RuntimeError as exc:
+            self.logger.exception("Could not initialize Naukri browser session.")
             print(exc)
             return "browser session unavailable"
         if self.login():
+            self.logger.info("Naukri session is ready.")
             return None
+        self.logger.warning("Naukri login failed.")
         self.close()
         return "login failed"
         
@@ -552,8 +334,12 @@ class NaukriBot:
         for jl in job_links:
             if self.applied_count >= self.applno:
                 print(f"✅ Applied to {self.applied_count} jobs.")
+                self.logger.info(
+                    "Reached the Naukri apply limit (%s).", self.applno
+                )
                 break
             try:
+                self.logger.info("Starting Naukri application: %s", jl)
                 self.page.wait_for_timeout(2000)
                 self.page.goto(jl)
                 self.page.wait_for_load_state('networkidle')
@@ -563,15 +349,29 @@ class NaukriBot:
                     expect(self.page.locator(".chatbot_MessageContainer")).to_be_visible(timeout=3000)
                     self.cba.classify_new_question()
                     self.applied_count+=1
+                    self.logger.info(
+                        "Counted Naukri application %s; total=%s.",
+                        jl,
+                        self.applied_count,
+                    )
                 except:
                     try:
                         expect(self.page).to_have_url(self.pattern)
                         self.applied_count+=1
+                        self.logger.info(
+                            "Naukri submitted application %s; total=%s.",
+                            jl,
+                            self.applied_count,
+                        )
                     except:
                         print(f"✅ Applied to {self.applied_count} jobs.")
+                        self.logger.warning(
+                            "Naukri application did not complete: %s", jl
+                        )
                         return
             except Exception as e:
                 print(jl,"_______", e)
+                self.logger.exception("Naukri application failed: %s", jl)
                 continue 
         if self.applied_count<self.applno:
             self.page_no+=1
@@ -590,10 +390,12 @@ class NaukriBot:
         self.search = s
         if not self.search:
             print("Search keyword required")
+            self.logger.warning("Naukri filtered apply requires a search keyword.")
             return
         self.experience = e
         self.location = l
         self.jobage = ja
+        self.logger.info("Starting Naukri filtered apply with limit %s.", self.applno)
         status = self._init_and_login()
         if status:
             return {"response":status,"applied":0}
@@ -625,6 +427,11 @@ class NaukriBot:
     def start_apply(self,tab):
         self.tabIndex = 0
         self.tab = tab
+        self.logger.info(
+            "Starting Naukri apply on tab %s with limit %s.",
+            self.tab,
+            self.applno,
+        )
         status = self._init_and_login()
         if status:
             return {"response":status,"applied":0}
@@ -687,10 +494,18 @@ class NaukriBot:
             self.page.wait_for_load_state("domcontentloaded")
             if self.applied_count >= self.applno:
                 print(f"applied {self.applied_count} jobs")
+                self.logger.info(
+                    "Reached the Naukri apply limit (%s).", self.applno
+                )
                 return {"response":"applied successfully","applied":self.applied_count}
             else:
                 cbapl = self.checkbox_apply()
             if cbapl["status"] == 'failed':
+                self.logger.error(
+                    "Naukri apply controls unavailable at %s: %s",
+                    self.page.url,
+                    cbapl["error"],
+                )
                 print(
                     f"{cbapl['error']} Page: {self.page.url}. "
                     "No more jobs were submitted."
@@ -699,9 +514,21 @@ class NaukriBot:
                 return {"response":"apply controls unavailable","applied":self.applied_count}
             elif cbapl["status"] == 'done':
                 self.applied_count += cbapl["clicked"]
+                self.logger.info(
+                    "Naukri bulk apply submitted %s jobs; total=%s.",
+                    cbapl["clicked"],
+                    self.applied_count,
+                )
                 self.bot_actions()
             elif cbapl["status"] == 'underway':
                 question_result = self.cba.classify_new_question()
+                self.logger.info(
+                    "Naukri question flow result for %s: %s",
+                    self.page.url,
+                    question_result.get("status", "completed")
+                    if question_result
+                    else "unknown",
+                )
                 if (
                     question_result
                     and question_result.get("status") == "unanswered"
@@ -716,9 +543,18 @@ class NaukriBot:
                 try:
                     expect(self.page).to_have_url(self.pattern)
                     self.applied_count += cbapl["clicked"]
+                    self.logger.info(
+                        "Naukri submitted %s jobs; total=%s.",
+                        cbapl["clicked"],
+                        self.applied_count,
+                    )
                     self.bot_actions()
                 except Exception as e:
                     print("An error occured answering naukri questions :===>",e)
+                    self.logger.exception(
+                        "Naukri application submission failed at %s.",
+                        self.page.url,
+                    )
                     self.close()
                     return {"response":"error on botactions","error":str(e)}
             elif cbapl['status']=="finished":
@@ -731,6 +567,10 @@ class NaukriBot:
         except Exception as e:
             self.close()
             print(f"applied {self.applied_count} jobs but an error occured :===>{str(e)}")
+            self.logger.exception(
+                "Naukri bot failed after counting %s applications.",
+                self.applied_count,
+            )
             self._pause_for_review()
             return {
                 "response": "error on botactions",

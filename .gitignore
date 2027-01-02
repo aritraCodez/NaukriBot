@@ -1,2 +1,6 @@
 venv
 __pycache__
+.indeed_bot.lock
+indeed_apply.log
+naukri_apply.log
+model.keras

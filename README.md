@@ -1,31 +1,34 @@
 # NaukriBot
 
-NaukriBot automates job applications on the Naukri platform.
-For application questions, it checks saved answers and profile facts, then uses
-a local sentence-embedding model for semantic matching. The existing TensorFlow
-intent classifier remains a high-confidence fallback for simple questions.
+NaukriBot automates job applications on **Naukri** and **Indeed** using a shared
+**Camoucat** (formerly Camoufox) persistent browser session and a shared question-answering engine.
+For application questions on both platforms, it checks saved answers and profile
+facts, then uses a local sentence-embedding model for semantic matching. The
+TensorFlow intent classifier remains a high-confidence fallback for simple
+questions.
 
 ## Workflow Architecture
 
 ```mermaid
 flowchart TD
-    CLI["python -m naukri"]
+    CLI["python -m Jobbot"]
     CLI --> MODE{"Selected command"}
 
     MODE -->|--train| TRAIN_PROFILE["Resolve chatbot profile"]
-    TRAIN_PROFILE --> PROFILE_DATA["Read naukri/data/user_data.json"]
+    TRAIN_PROFILE --> PROFILE_DATA["Read Jobbot/data/user_data.json"]
     TRAIN_PROFILE --> LEARNED_DATA["Read profile learned_questions.json"]
     PROFILE_DATA --> INTENTS["Build profile and skill answer intents"]
     LEARNED_DATA --> INTENTS
     INTENTS --> TRAIN["Train TensorFlow question classifier"]
     TRAIN --> SAVE_MODEL["Save model.keras and training_data.json in profile"]
 
-    MODE -->|--apply| APPLY_SETUP["Choose browser, profile, and job source"]
-    APPLY_SETUP --> BROWSER["Open persistent Edge or Chrome profile"]
-    BROWSER --> LOGIN["Reuse Naukri session or sign in"]
-    LOGIN --> JOBS["Open chosen tab or filtered job search"]
-    JOBS --> SELECT["Select jobs and start application"]
-    SELECT --> QUESTION{"Application question?"}
+    MODE -->|--apply| APPLY_SETUP["Choose platform (Naukri or Indeed) and profile"]
+    APPLY_SETUP --> BROWSER["Open shared persistent Camoucat profile"]
+    BROWSER --> PLATFORM{"Platform"}
+    PLATFORM -->|naukri| NAUKRI_FLOW["Naukri tabs or filtered search"]
+    PLATFORM -->|indeed| INDEED_FLOW["Indeed config.yaml search & Easily Apply"]
+    NAUKRI_FLOW --> QUESTION{"Application question?"}
+    INDEED_FLOW --> QUESTION
 
     QUESTION -->|Saved answer| ANSWER["Use exact answer from learned_questions.json"]
     QUESTION -->|Skill experience| SKILL["Use configured years, or 0 if unlisted"]
@@ -93,11 +96,18 @@ step 4: Install the required packages
 
 ```bash
 pip install -r requirements.txt
+python -m nltk.downloader -d venv/nltk_data wordnet punkt_tab
+camoucat set official/stable
+camoucat fetch
 ```
+
+The NLTK language data is downloaded separately from the Python package.
+
+`camoucat fetch` downloads the Camoucat browser binary used by both Naukri and Indeed.
 
 ### Usage
 
-Now that setup is complete, train the model used to answer application questions. Fill in your details in `naukri/data/user_data.json`.
+Now that setup is complete, train the model used to answer application questions. Fill in your details in `Jobbot/data/user_data.json`.
 Keep the dob in the format DD/MM/YYYY .
 Set `Skills` to a JSON object mapping each technology to years of experience.
 The bot answers skill-specific experience questions for technologies outside
@@ -128,45 +138,72 @@ Make sure you are in the root directory of the project and the virtual environme
 To train the model run:
 
 ```bash
-python -m naukri --train
+python -m Jobbot --train
 ```
 
 If there is exactly one existing trained profile, it is selected automatically;
 if there are multiple, choose one from the displayed list. If none exists yet,
 the model is saved under the default profile.
 
+### Quick Run Commands
+
+From `NaukriBot` with your virtual environment activated:
+
+```bash
+# Train the shared model (first time, or after updating user_data.json / learned_questions.json)
+python -m Jobbot --train
+
+# Run Naukri (recommended tabs: profile, apply, handpicked, preference, similar_jobs)
+python -m Jobbot --apply --platform naukri
+
+# Run Naukri with job search filters
+python -m Jobbot --apply --platform naukri --filters
+
+# Run Indeed (edit Jobbot/data/indeed_config.yaml first)
+python -m Jobbot --apply --platform indeed
+
+# Run Indeed with a custom config file
+python -m Jobbot --apply --platform indeed --config path/to/config.yaml
+
+# Choose platform interactively (n=Naukri, i=Indeed)
+python -m Jobbot --apply
+```
+
 To apply on Naukri, run:
 
 ```bash
-python -m naukri --apply
+python -m Jobbot --apply --platform naukri
 ```
 
-When applying, choose `e` for Edge or `c` for Chrome. The bot opens its own
-persistent browser profile and navigates to Naukri automatically;
-you can keep your regular browser windows open. Sign in to Naukri in the bot's
-browser the first time you use it. That profile is saved separately
-and reused on later runs. If Naukri asks you to sign in, do so in the browser
-and then return to the terminal.
-Naukri uses the saved chatbot profile to answer application questions.
+To apply on Indeed, edit `Jobbot/data/indeed_config.yaml` (set `search.base_url`, `start`, `end`, and optional browser settings in the existing `camoufox` configuration section), then run:
+
+```bash
+python -m Jobbot --apply --platform indeed
+```
+
+You can also pass a custom config file with `--config path/to/config.yaml`, or omit `--platform` to choose interactively.
+
+Both platforms open the same persistent **Camoucat** browser profile (`%LOCALAPPDATA%/jobautobot/browser-profiles/camoufox` by default; leave the existing `camoufox.user_data_dir` setting blank in `indeed_config.yaml` to share it, or set a custom path to override). Sign in to Naukri or Indeed manually in that browser window the first time you use it; cookies and sessions are saved and reused on later runs.
+Both Naukri and Indeed share the same `Jobbot/data/user_data.json`, trained chatbot profile (`model.keras` / `training_data.json`), and `learned_questions.json`!
 For each transformer match, the CLI prints the best and runner-up intents,
 their cosine similarity scores, the score margin, configured thresholds, and
 whether the match was accepted. These scores are similarities, not probabilities.
 If the model cannot recognize a question, the bot asks for your answer in the
 terminal and saves the question/answer to the active profile for reuse. Leave
 the answer blank to stop that application flow without sending a response.
-Saved answers are included the next time you run `python -m naukri --train`.
+Saved answers are included the next time you run `python -m Jobbot --train`.
 Application questions can change between job listings, so review and update
-`naukri/data/<profile>/learned_questions.json` when a listing introduces new
+`Jobbot/data/<profile>/learned_questions.json` when a listing introduces new
 questions or requires different answers. It contains a JSON list of objects
 with `question` and `answer` fields. The bot also adds answers automatically
 when you respond to an unrecognized question.
-If you would like to apply filters to search for the jobs run:
+If you would like to apply filters to search for jobs on Naukri, run:
 
 ```bash
-python -m naukri --apply --filters
+python -m Jobbot --apply --platform naukri --filters
 ```
 
-Follow the prompts to select the browser and job filters.
+Follow the prompts to enter your Naukri job filters.
 The experience filter accepts decimal years and rounds up to the next whole-year option (for example, `2.5` or `2.9` selects `3`).
-If Naukri cannot find its apply controls, it leaves the browser open for
-inspection until you press Enter in the terminal.
+If Naukri cannot find its apply controls, or if Indeed encounters an unrecognized step/unanswered required question, the browser stays open for inspection until you press Enter in the terminal.
+Naukri and Indeed write logs to `naukri_apply.log` and `indeed_apply.log`, respectively. Indeed also uses `.indeed_bot.lock` to prevent concurrent runs.
