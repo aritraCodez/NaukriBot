@@ -1,0 +1,15 @@
+# Indeed Auto-Apply Bot Configuration
+# Edit these fields to customize your job search and application process
+
+
+search:
+  base_url: "https://in.indeed.com/jobs?q=full+stack+developer&l=Hyderabad%2C+Telangana&iafilter=1&radius=25&sc=0kf%3Aattr%285QWDV%7CCF3CP%252COR%29attr%2884K74%7CEVPJU%7CFGY89%7CJB2WC%7CX62BT%7CY7U37%252COR%29attr%28DSQF7%7CPAXZC%252COR%29attr%28HFDVW%29%3B&from=searchOnDesktopSerp&vjk=958701763ae0a6cf"
+
+  start: 0
+  end: 100 # default is 100, you can set it to 1000 or more for larger searches (not recommanded though)
+
+camoufox:
+  # Leave blank to use the shared Camoufox profile across Naukri and Indeed.
+  user_data_dir: ""
+  language: "en"
+  locale: "en-IN"

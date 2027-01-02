@@ -5,11 +5,10 @@ import numpy as np
 import tensorflow as tf
 import nltk
 from nltk.stem import WordNetLemmatizer
+from pathlib import Path
 from .learned_questions import load_learned_questions
 
-
-with open("./naukri/data/user_data.json","r") as file:
-    user_data = json.load(file)
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 def training(data):
     def skills(skill,exp):
         op = {
@@ -153,7 +152,7 @@ class ChatbotBuild:
         self.username = username
         self.lemmatizer = WordNetLemmatizer()
         self.ignore_words = ['?', '!', '.', ',']
-        self.user_data = user_data
+        self.user_data = json.loads((DATA_DIR / "user_data.json").read_text(encoding="utf-8"))
         self.patterns = []
         self.tags = []
         self.responses = {}
@@ -222,7 +221,7 @@ class ChatbotBuild:
 
     def train_model(self):
         self.model.fit(np.array(self.train_x), np.array(self.train_y), epochs=100, batch_size=5, verbose=1)
-        if not os.path.exists(f"./naukri/data/{self.username}"):
-            os.mkdir(f"./naukri/data/{self.username}")
-        self.model.save(f'./naukri/data/{self.username}/model.keras')
+        profile_dir = DATA_DIR / self.username
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        self.model.save(str(profile_dir / "model.keras"))
         print("model built and saved!")

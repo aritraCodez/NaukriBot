@@ -7,6 +7,14 @@ from .modules.model import ChatbotBuild
 from .modules.browser_session import configure_browser, close_browser_session
 
 
+PLATFORM_ALIASES = {
+    "n": "naukri",
+    "naukri": "naukri",
+    "i": "indeed",
+    "indeed": "indeed",
+}
+
+
 def resolve_profile(profile, require_trained=False):
     data_dir = Path(__file__).resolve().parent / "data"
     if profile:
@@ -31,9 +39,19 @@ def resolve_profile(profile, require_trained=False):
         raise ValueError("Invalid chatbot profile selection.")
     if require_trained:
         raise ValueError(
-            "No trained chatbot profile found. Run `python -m naukri --train` first."
+            "No trained chatbot profile found. Run `python -m Jobbot --train` first."
         )
     return "default"
+
+
+def resolve_platform(platform):
+    if platform:
+        return PLATFORM_ALIASES[platform.lower()]
+    choice = input("Choose platform (n=Naukri, i=Indeed): ").strip().lower()
+    resolved = PLATFORM_ALIASES.get(choice)
+    if not resolved:
+        raise ValueError("Invalid platform. Choose 'n' for Naukri or 'i' for Indeed.")
+    return resolved
 
 
 def apply_naukri(profile, number, filters):
@@ -72,10 +90,23 @@ def apply_naukri(profile, number, filters):
     return bot.start_apply(tab)
 
 
+def apply_indeed(profile, number, config_path=None):
+    from .modules.indeed import IndeedBot, load_indeed_config
+
+    config = load_indeed_config(config_path)
+    configure_browser(
+        "camoucat",
+        user_data_dir=config["user_data_dir"],
+        locale=config["locale"],
+    )
+    bot = IndeedBot(profile, number, config_path=config_path)
+    return bot.start_apply()
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Apply using Naukri")
-    parser.add_argument("--apply",action="store_true",help="To start applying")
-    parser.add_argument("--train",action="store_true",help="To train the model")
+    parser = argparse.ArgumentParser(description="Apply using Naukri or Indeed with Camoucat")
+    parser.add_argument("--apply", action="store_true", help="To start applying")
+    parser.add_argument("--train", action="store_true", help="To train the model")
     parser.add_argument(
         "--profile",
         "--email",
@@ -85,18 +116,25 @@ def main():
     parser.add_argument("--filters", action="store_true", help="boolean weather to apply filters or not")
     parser.add_argument(
         "--platform",
-        choices=["naukri"],
-        help="job platform to use (currently only Naukri)",
+        choices=["naukri", "indeed"],
+        help="job platform to use (naukri or indeed)",
+    )
+    parser.add_argument(
+        "--config",
+        help="optional path to Indeed YAML configuration file",
     )
     args = parser.parse_args()
     if args.apply:
-        filt = args.filters
-        print("filters",filt)
-        browser_choice = input("Choose browser (e=Edge, c=Chrome): ").strip().lower()
-        if browser_choice not in ("e", "c"):
-            print("Invalid browser. Choose 'e' for Edge or 'c' for Chrome.")
+        try:
+            platform = resolve_platform(args.platform)
+        except ValueError as exc:
+            print(exc)
             return
-        configure_browser(browser_choice)
+
+        filt = args.filters
+        if platform == "naukri":
+            print("filters", filt)
+            configure_browser("camoucat")
 
         number = int(input("Number of jobs to apply (default=10): ") or 10)
 
@@ -106,7 +144,10 @@ def main():
             except ValueError as exc:
                 print(exc)
             else:
-                apply_naukri(username, number, filt)
+                if platform == "indeed":
+                    apply_indeed(username, number, config_path=args.config)
+                else:
+                    apply_naukri(username, number, filt)
         finally:
             close_browser_session()
     elif args.train:
@@ -119,9 +160,10 @@ def main():
         chb.train_model()
         training_data = chb.training_data
         training_data_path = Path(__file__).resolve().parent / "data" / username / "training_data.json"
-        training_data_path.write_text(json.dumps(training_data,indent=4), encoding="utf-8")
+        training_data_path.write_text(json.dumps(training_data, indent=4), encoding="utf-8")
     else:
         print("Use --apply to start applying or --train to train the model")
+
 
 if __name__ == "__main__":
     main()

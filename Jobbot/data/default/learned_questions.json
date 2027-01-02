@@ -1,0 +1,58 @@
+[
+  {
+    "question": "Have you developed REST APIs using Core Java, Spring Boot and Spring Data JPA/Hibernate?",
+    "answer": "No"
+  },
+  {
+    "question": "Kindly provide your overall CGPA.",
+    "answer": "8.39"
+  },
+  {
+    "question": "Highest Educational Qualification",
+    "answer": "Bachelors"
+  },
+  {
+    "question": "LinkedIn Profile",
+    "answer": "xxxx"
+  },
+  {
+    "question": "Website",
+    "answer": "N/A"
+  },
+  {
+    "question": "Are you comfortable with a 3-month contract engagement and a hybrid work arrangement based out of our Delhi office?",
+    "answer": "No"
+  },
+  {
+    "question": "Are you comfortable attending a face-to-face discussion in Hyderabad ?",
+    "answer": "yes"
+  },
+  {
+    "question": "Have you developed AI agents using frameworks such as LangGraph, hain, involving tool/function calling and workflow orchestration?",
+    "answer": "yes"
+  },
+  {
+    "question": "Are you available for face-to-face interview on Saturday, 9th January 2027 at Electronic City, Bangalore. If your profile is shortlisted?",
+    "answer": "yes"
+  },
+  {
+    "question": "Will you be able to reliably commute or relocate to Ameerpet, Hyderabad, Telangana for this job? *",
+    "answer": "yes"
+  },
+  {
+    "question": "Are you at least 18 years of age? *",
+    "answer": "yes"
+  },
+  {
+    "question": "To make our hiring process faster and more efficient, Genpact uses artificial intelligence (AI) to help match your skills and experience to job openings. The AI assists our recruiters in the selection process. The final hiring decision is always made by a recruiter. For more details on how your personal data is handled, please refer to our Candidate Privacy Notice: https://www.genpact.com/privacy/notice-for-employment-candidates Please confirm if you wish to opt-in or opt-out of this matching: *",
+    "answer": "Opt In"
+  },
+  {
+    "question": "In case you are not selected for the job you applied for; would you like to be considered for future roles at Genpact that match your skills and experience? *",
+    "answer": "yes"
+  },
+  {
+    "question": "When are you available to start? * q_79c0741211ab067583c88be408acf630 DD/MM/YYYY",
+    "answer": "01/02/2027"
+  }
+]
