@@ -12,6 +12,8 @@ PLATFORM_ALIASES = {
     "naukri": "naukri",
     "i": "indeed",
     "indeed": "indeed",
+    "t": "instahyre",
+    "instahyre": "instahyre",
 }
 
 
@@ -47,10 +49,15 @@ def resolve_profile(profile, require_trained=False):
 def resolve_platform(platform):
     if platform:
         return PLATFORM_ALIASES[platform.lower()]
-    choice = input("Choose platform (n=Naukri, i=Indeed): ").strip().lower()
+    choice = input(
+        "Choose platform (n=Naukri, i=Indeed, t=Instahyre): "
+    ).strip().lower()
     resolved = PLATFORM_ALIASES.get(choice)
     if not resolved:
-        raise ValueError("Invalid platform. Choose 'n' for Naukri or 'i' for Indeed.")
+        raise ValueError(
+            "Invalid platform. Choose 'n' for Naukri, 'i' for Indeed, "
+            "or 't' for Instahyre."
+        )
     return resolved
 
 
@@ -103,8 +110,22 @@ def apply_indeed(profile, number, config_path=None):
     return bot.start_apply()
 
 
+def apply_instahyre(number, config_path=None):
+    from .modules.instahyre import InstahyreBot, load_instahyre_config
+
+    bot = InstahyreBot(number, config_path=config_path)
+    configure_browser(
+        "camoucat",
+        user_data_dir=bot.config["user_data_dir"],
+        locale=bot.config["locale"],
+    )
+    return bot.start_apply()
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Apply using Naukri or Indeed with Camoucat")
+    parser = argparse.ArgumentParser(
+        description="Apply using Naukri, Indeed, or Instahyre with Camoucat"
+    )
     parser.add_argument("--apply", action="store_true", help="To start applying")
     parser.add_argument("--train", action="store_true", help="To train the model")
     parser.add_argument(
@@ -116,12 +137,12 @@ def main():
     parser.add_argument("--filters", action="store_true", help="boolean weather to apply filters or not")
     parser.add_argument(
         "--platform",
-        choices=["naukri", "indeed"],
-        help="job platform to use (naukri or indeed)",
+        choices=["naukri", "indeed", "instahyre"],
+        help="job platform to use (naukri, indeed, or instahyre)",
     )
     parser.add_argument(
         "--config",
-        help="optional path to Indeed YAML configuration file",
+        help="optional path to Indeed or Instahyre YAML configuration file",
     )
     args = parser.parse_args()
     if args.apply:
@@ -140,6 +161,9 @@ def main():
 
         try:
             try:
+                if platform == "instahyre":
+                    apply_instahyre(number, config_path=args.config)
+                    return
                 username = resolve_profile(args.profile, require_trained=True)
             except ValueError as exc:
                 print(exc)

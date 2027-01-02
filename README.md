@@ -1,8 +1,8 @@
 # NaukriBot
 
-NaukriBot automates job applications on **Naukri** and **Indeed** using a shared
+NaukriBot automates job applications on **Naukri**, **Indeed**, and **Instahyre** using a shared
 **Camoucat** (formerly Camoufox) persistent browser session and a shared question-answering engine.
-For application questions on both platforms, it checks saved answers and profile
+For Naukri and Indeed application questions, it checks saved answers and profile
 facts, then uses a local sentence-embedding model for semantic matching. The
 TensorFlow intent classifier remains a high-confidence fallback for simple
 questions.
@@ -22,13 +22,15 @@ flowchart TD
     INTENTS --> TRAIN["Train TensorFlow question classifier"]
     TRAIN --> SAVE_MODEL["Save model.keras and training_data.json in profile"]
 
-    MODE -->|--apply| APPLY_SETUP["Choose platform (Naukri or Indeed) and profile"]
+    MODE -->|--apply| APPLY_SETUP["Choose platform and profile if needed"]
     APPLY_SETUP --> BROWSER["Open shared persistent Camoucat profile"]
     BROWSER --> PLATFORM{"Platform"}
     PLATFORM -->|naukri| NAUKRI_FLOW["Naukri tabs or filtered search"]
     PLATFORM -->|indeed| INDEED_FLOW["Indeed config.yaml search & Easily Apply"]
+    PLATFORM -->|instahyre| INSTAHYRE_FLOW["Instahyre opportunities & one-click Apply"]
     NAUKRI_FLOW --> QUESTION{"Application question?"}
     INDEED_FLOW --> QUESTION
+    INSTAHYRE_FLOW --> CLOSE
 
     QUESTION -->|Saved answer| ANSWER["Use exact answer from learned_questions.json"]
     QUESTION -->|Skill experience| SKILL["Use configured years, or 0 if unlisted"]
@@ -103,7 +105,7 @@ camoucat fetch
 
 The NLTK language data is downloaded separately from the Python package.
 
-`camoucat fetch` downloads the Camoucat browser binary used by both Naukri and Indeed.
+`camoucat fetch` downloads the Camoucat browser binary used by Naukri, Indeed, and Instahyre.
 
 ### Usage
 
@@ -165,9 +167,18 @@ python -m Jobbot --apply --platform indeed
 # Run Indeed with a custom config file
 python -m Jobbot --apply --platform indeed --config path/to/config.yaml
 
-# Choose platform interactively (n=Naukri, i=Indeed)
+# Run Instahyre (edit Jobbot/data/instahyre_config.yaml first)
+python -m Jobbot --apply --platform instahyre
+
+# Choose platform interactively (n=Naukri, i=Indeed, t=Instahyre)
 python -m Jobbot --apply
 ```
+
+Instahyre uses the opportunities URL in `Jobbot/data/instahyre_config.yaml`.
+If Recommended jobs is empty, it searches Search Results using the URL's
+`skills` value. It opens each job, clicks an available **Apply** control, and
+continues until the requested job limit or no more Apply controls remain. It
+does not answer or submit follow-up forms.
 
 To apply on Naukri, run:
 
@@ -183,8 +194,11 @@ python -m Jobbot --apply --platform indeed
 
 You can also pass a custom config file with `--config path/to/config.yaml`, or omit `--platform` to choose interactively.
 
-Both platforms open the same persistent **Camoucat** browser profile (`%LOCALAPPDATA%/jobautobot/browser-profiles/camoufox` by default; leave the existing `camoufox.user_data_dir` setting blank in `indeed_config.yaml` to share it, or set a custom path to override). Sign in to Naukri or Indeed manually in that browser window the first time you use it; cookies and sessions are saved and reused on later runs.
-Both Naukri and Indeed share the same `Jobbot/data/user_data.json`, trained chatbot profile (`model.keras` / `training_data.json`), and `learned_questions.json`!
+All platforms open the same persistent **Camoucat** browser profile
+(`%LOCALAPPDATA%/jobautobot/browser-profiles/camoufox` by default). Sign in to
+each site manually in that browser window the first time; cookies and sessions
+are saved and reused on later runs.
+Naukri and Indeed share the same `Jobbot/data/user_data.json`, trained chatbot profile (`model.keras` / `training_data.json`), and `learned_questions.json`.
 For each transformer match, the CLI prints the best and runner-up intents,
 their cosine similarity scores, the score margin, configured thresholds, and
 whether the match was accepted. These scores are similarities, not probabilities.
@@ -205,5 +219,7 @@ python -m Jobbot --apply --platform naukri --filters
 
 Follow the prompts to enter your Naukri job filters.
 The experience filter accepts decimal years and rounds up to the next whole-year option (for example, `2.5` or `2.9` selects `3`).
-If Naukri cannot find its apply controls, or if Indeed encounters an unrecognized step/unanswered required question, the browser stays open for inspection until you press Enter in the terminal.
-Naukri and Indeed write logs to `naukri_apply.log` and `indeed_apply.log`, respectively. Indeed also uses `.indeed_bot.lock` to prevent concurrent runs.
+If Naukri or Instahyre cannot find job/apply controls, or if Indeed encounters an unrecognized step/unanswered required question, the browser stays open for inspection until you press Enter in the terminal.
+Naukri, Indeed, and Instahyre write logs to `naukri_apply.log`,
+`indeed_apply.log`, and `instahyre_apply.log`, respectively. Indeed also uses
+`.indeed_bot.lock` to prevent concurrent runs.

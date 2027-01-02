@@ -1,0 +1,10 @@
+# Instahyre opportunities search and browser settings
+
+search:
+  base_url: "https://www.instahyre.com/candidate/opportunities/?company_size=0&job_type=0&search=true&skills=full+stack" 
+  # change the skills parameter in the URL to search for different skills.
+
+camoucat:
+  # Leave blank to use the shared Camoucat profile.
+  user_data_dir: ""
+  locale: "en-IN"
